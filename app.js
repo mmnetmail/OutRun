@@ -1,6 +1,6 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, dist } from './engine.js?v=3';
-import { search, planRoute, trackLimits } from './routing.js?v=3';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=3';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, dist } from './engine.js?v=4';
+import { search, planRoute, trackLimits } from './routing.js?v=4';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=4';
 
 const $ = id => document.getElementById(id), body = document.body;
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -355,3 +355,27 @@ $('end').onclick = () => {
   if (Date.now() - endArmed > 4000) { endArmed = Date.now(); $('end').textContent = 'Confirmar'; setTimeout(() => $('end').textContent = 'Terminar', 4000); return; }
   endArmed = 0; $('end').textContent = 'Terminar'; finish(false);
 };
+
+
+// ---- Atualização automática: ao abrir ou voltar à app, nunca a meio de uma viagem ----
+const VERSION = document.querySelector('meta[name=version]').content;
+$('version').textContent = `Versão ${VERSION}`;
+async function checkUpdate() {
+  if (document.hidden || to || !['plan', 'trips', 'trip'].includes(body.dataset.screen)) return;
+  try {
+    const { version } = await (await fetch('version.json', { cache: 'no-store' })).json(), v = String(version);
+    if (v === VERSION || sessionStorage.getItem('outrun.tried') === v) return;   // só tenta uma vez por versão
+    if (to || !['plan', 'trips', 'trip'].includes(body.dataset.screen)) return;
+    sessionStorage.setItem('outrun.tried', v); location.reload();
+  } catch { /* sem rede: fica para a próxima */ }
+}
+document.addEventListener('visibilitychange', checkUpdate);
+if ('serviceWorker' in navigator) {
+  const first = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(checkUpdate, checkUpdate);
+  // Na primeira visita guarda o que já foi carregado, para a app abrir sem rede.
+  if (first) navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const own = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin) && !u.includes('version.json'));
+    [...new Set(own)].forEach(u => fetch(u).catch(() => {}));
+  }, { once: true });
+} else checkUpdate();

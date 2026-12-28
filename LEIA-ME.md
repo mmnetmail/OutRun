@@ -2,12 +2,13 @@
 
 Corrida entre o teu carro (cinzento, GPS) e um carro vermelho que faz o mesmo trajeto dentro dos limites de velocidade.
 
-## Experimentar no Mac
+## No iPhone
 
-    python3 -m http.server 8123 --bind 127.0.0.1
+Abrir https://mmnetmail.github.io/OutRun/ no Safari e usar Partilhar → Adicionar ao ecrã principal. O endereço é sempre o mesmo e a app atualiza-se sozinha ao abrir.
 
-Abrir http://localhost:8123, escolher partida e destino e carregar em **Simular em casa**.
-No iPhone, o Safari só dá acesso ao GPS se a página estiver num endereço `https`.
+## Publicar uma versão nova
+
+Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=N` (o `npm test` confirma que coincidem) e fazer push para `main`.
 
 ## Viagens gravadas
 

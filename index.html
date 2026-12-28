@@ -7,9 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
+<meta name="version" content="4">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=4">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -59,6 +61,7 @@
   <label class="option"><span>Parar quando eu paro</span><input type="checkbox" role="switch" id="mirror"></label>
   <p id="mirrorExample" class="soft"></p>
   <p class="soft">Nas viagens gravadas estas opções não contam: o vermelho repete sempre a gravação.</p>
+  <p id="version" class="soft"></p>
   <button id="settingsOk" class="primary">Pronto</button>
 </section>
 
@@ -96,7 +99,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js"></script>
-<script type="module" src="app.js?v=3"></script>
+<script src="vendor/maplibre-gl.js?v=4"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

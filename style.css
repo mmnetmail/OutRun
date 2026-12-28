@@ -2,7 +2,7 @@
 @media (prefers-color-scheme: dark) { :root { --bg:#1a1e22; --ink:#f2f4f5; --soft:#a4adb5; --line:#363d43; --fill:#2a3035; --red:#e5403a; --me:#a9b3bb; --good:#5cc78c; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; overflow: hidden; background: var(--fill); color: var(--ink); font: 17px/1.35 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+html, body { height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; overflow: hidden; background: var(--fill); color: var(--ink); font: 17px/1.35 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 #map { position: fixed !important; inset: 0; }
 .panel { background: var(--bg); position: fixed; z-index: 2; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); border-radius: 18px; box-shadow: 0 2px 14px #0003; max-width: 520px; margin: 0 auto; }
 #hud { top: calc(env(safe-area-inset-top) + 10px); padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: center; font-variant-numeric: tabular-nums; }
@@ -20,7 +20,7 @@ html, body { height: 100%; overflow: hidden; background: var(--fill); color: var
 #notice { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 160px); background: #15191d; color: #fff; padding: 10px 16px; border-radius: 12px; width: max-content; max-width: calc(100vw - 32px); text-align: center; font-weight: 600; }
 body:not([data-screen=race]) #notice { bottom: auto; top: calc(env(safe-area-inset-top) + 14px); }
 #controls { position: fixed; z-index: 2; bottom: calc(env(safe-area-inset-bottom) + 42px); left: 10px; right: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); touch-action: manipulation; }
+button { -webkit-user-select: none; user-select: none; font: inherit; font-weight: 600; min-height: 48px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); touch-action: manipulation; }
 #controls button { background: var(--bg); box-shadow: 0 1px 6px #0003; }
 button:focus-visible, input:focus-visible, label:has(:focus-visible) { outline: 3px solid #2f7de1; outline-offset: 2px; }
 .primary { background: #c8201c; color: #fff; }
@@ -39,7 +39,7 @@ small { display: block; font-weight: 400; color: var(--soft); }
 #openSettings { width: 48px; padding: 0; display: grid; place-items: center; background: none; margin-right: -8px; }
 .option { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 60px; font-weight: 600; }
 .stepper { display: flex; align-items: center; } .stepper button { width: 48px; padding: 0; font-size: 24px; } .stepper output { width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
-#settings .soft { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } #settings .soft:last-of-type { border: 0; margin: 0; }
+#settings .soft { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } #settings .soft:nth-last-of-type(-n+2) { border: 0; margin: 0; padding-bottom: 6px; }
 input[role=switch] { appearance: none; -webkit-appearance: none; flex: none; width: 56px; height: 34px; border-radius: 17px; background: var(--me); position: relative; margin: 0; }
 input[role=switch]::after { content: ''; position: absolute; width: 28px; height: 28px; top: 3px; left: 3px; border-radius: 50%; background: #fff; transition: transform .15s; }
 input[role=switch]:checked { background: #1f8a4c; } input[role=switch]:checked::after { transform: translateX(22px); }
