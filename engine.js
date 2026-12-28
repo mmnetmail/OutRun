@@ -48,14 +48,14 @@ export class Route {
     if (!(this.length > 1)) throw new Error('rota vazia');
     const n = Math.max(1, Math.ceil(this.length / DS));
     this.step = this.length / n; this.n = n;
-    this.grid = []; this.limit = []; this.known = [];
+    this.grid = []; this.limit = []; this.known = []; this.none = [];   // none: sem qualquer informação de limite
     const slow = [];
     for (let k = 0, i = 0; k <= n; k++) {
       const s = Math.min(k * this.step, this.length);
       while (i < points.length - 2 && cum[i + 1] <= s) i++;
       const f = Math.min(1, (s - cum[i]) / (cum[i + 1] - cum[i] || 1)), a = points[i], b = points[i + 1];
       this.grid.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
-      this.limit.push(segs[i].limit); this.known.push(segs[i].known); slow.push(segs[i].roundabout);
+      this.limit.push(segs[i].limit); this.known.push(segs[i].known); this.none.push(!!segs[i].none); slow.push(segs[i].roundabout);
     }
     const heads = this.grid.map((p, k) => bearing(this.grid[Math.max(0, k - 1)], this.grid[Math.min(n, k + 1)]));
     const v = this.v = this.limit.map((l, k) => {
@@ -85,7 +85,7 @@ export class Route {
   heading(s) { return bearing(this.pos(Math.max(0, s - 6)), this.pos(Math.min(this.length, s + 6))); }
   speed(s) { return this._at(this.v, s); }
   timeLeft(s) { return this._at(this.left, s); }
-  limitAt(s) { const k = Math.min(this.n, Math.max(0, Math.round(s / this.step))); return { limit: this.limit[k], known: this.known[k] }; }
+  limitAt(s) { const k = Math.min(this.n, Math.max(0, Math.round(s / this.step))); return { limit: this.none[k] ? null : this.limit[k], known: this.known[k] }; }
   // Ponto da rota mais perto de p, entre s0 e s1
   match(p, s0 = 0, s1 = this.length) {
     const k0 = Math.max(0, Math.floor(s0 / this.step)), k1 = Math.min(this.n - 1, Math.ceil(s1 / this.step));
@@ -102,15 +102,23 @@ export class Route {
   }
 }
 
+function fixSpeed(prev, fix) {
+  if (fix.speed != null && fix.speed >= 0) return fix.speed;
+  if (!prev) return 0;
+  const d = dist(prev.p, fix.p);
+  return d < Math.max(4, fix.accuracy / 3) ? 0 : d / (fix.t - prev.t);
+}
 const OFF_ROUTE = 60, STOP_V = kmh(3), GO_V = kmh(8), START_V = kmh(8), TOLERANCE = kmh(3), ARRIVE = 40;
 
 // Estados: armed (à espera que arranques) → racing → done
 export class Race {
-  constructor(route) {
+  // Com ghost, o vermelho repete uma viagem gravada e ignora o que o cinzento fizer.
+  constructor(route, ghost = null) {
+    this.ghost = ghost; this.ghostStart = 0; this.far = false;
     this.state = 'armed'; this.elapsed = 0; this.paused = false;
     this.red = { route, s: 0, v: 0, finishedAt: null };
     this.me = { route, s: 0, v: 0, p: route.pos(0), heading: route.heading(0), off: false, correction: 0 };
-    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0;
+    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0;
     this.lastFix = null; this.fixAge = Infinity; this.slowSince = null; this.offSince = null;
   }
   // fix: {t: segundos, p: [lat, lon], speed: m/s ou null, accuracy: m}
@@ -119,11 +127,20 @@ export class Race {
     const me = this.me, prev = this.lastFix, dt = prev ? fix.t - prev.t : 0;
     if (prev && dt <= 0) return;
     const moved = prev ? dist(prev.p, fix.p) : 0;
-    let v = fix.speed;
-    if (v == null || !(v >= 0)) v = !prev ? 0 : moved < Math.max(4, fix.accuracy / 3) ? 0 : moved / dt;
+    const v = fixSpeed(prev, fix);
     this.lastFix = fix; this.fixAge = 0; me.v = v;
 
+    if (this.ghost && this.state === 'armed') {
+      const m = me.route.match(fix.p, 0, Math.min(1000, me.route.length / 2));
+      this.far = m.d > OFF_ROUTE; me.p = fix.p;
+      if (this.far || v < START_V) return;
+      this.state = 'racing'; me.s = m.s;
+      this.ghostStart = this.ghost.timeAt(m.s); this.red.s = m.s;
+      return;
+    }
     let m = me.route.match(fix.p, me.s - 60, me.s + Math.max(150, v * dt * 2 + 100));
+    // Ao regressar de um desvio procura primeiro para a frente: na ida e volta a estrada repete-se.
+    if (m.d > OFF_ROUTE && this.offDriven) { const f = me.route.match(fix.p, me.s - 60, me.s + this.offDriven * 1.5 + 500); if (f.d < m.d) m = f; }
     if (m.d > OFF_ROUTE) { const g = me.route.match(fix.p); if (g.d <= OFF_ROUTE) m = g; }
     if (m.d <= OFF_ROUTE + fix.accuracy / 2) {
       me.off = false; this.offSince = null;
@@ -143,10 +160,10 @@ export class Race {
       return;
     }
     if (this.paused) return;
-    this.driven += v * Math.min(dt, 120);
+    this.driven += v * Math.min(dt, 120); if (me.off) this.offDriven += v * dt; else this.offDriven = 0;
     // O tempo ganho acima do limite é devolvido como penalização.
     if (!me.off) {
-      const lim = kmh(me.route.limitAt(me.s).limit), span = Math.min(dt, 5);
+      const lim = kmh(me.route.limitAt(me.s).limit ?? Infinity), span = Math.min(dt, 5);
       if (v > lim + TOLERANCE) this.penalty += span * (v - lim) / lim;
     }
     if (v < STOP_V) {
@@ -154,6 +171,7 @@ export class Race {
       if (!this.held && fix.t - this.slowSince >= 1.5) { this.held = true; this.stops++; }
     } else { this.slowSince = null; if (v > GO_V) this.held = false; }
 
+    if (this.ghost && this.driven < me.route.length * 0.5) return;   // viagens que acabam onde começam
     if (dist(fix.p, me.route.pos(me.route.length)) < ARRIVE || (!me.off && me.route.length - m.s < ARRIVE)) this.finish(true);
   }
   tick(dt) {
@@ -163,7 +181,11 @@ export class Race {
   _step(h) {
     this.elapsed += h; this.fixAge += h;
     const { red, me } = this;
-    if (red.finishedAt == null) {
+    if (this.ghost) {
+      const s = this.ghost.sAt(this.ghostStart + this.elapsed);
+      red.v = (s - red.s) / h; red.s = s;
+      if (red.finishedAt == null && s >= red.route.length - ARRIVE) red.finishedAt = this.elapsed;
+    } else if (red.finishedAt == null) {
       if (this.held) red.v = Math.max(0, red.v - 3.5 * h);
       else red.v = Math.min(red.v + ACCEL * h, Math.max(1, red.route.speed(red.s)));
       red.s += red.v * h;
@@ -185,19 +207,90 @@ export class Race {
   }
   // Positivo = vais à frente
   gap() {
-    const { red, me } = this;
+    const { red, me, ghost } = this;
+    if (ghost) {   // a que horas passou aqui a viagem gravada?
+      const then = ghost.timeAt(me.s);
+      return {
+        seconds: then - this.ghostStart - this.elapsed + this._ghostPenalty(then) - this.penalty,
+        metres: me.s - red.s,
+      };
+    }
     return {
       seconds: red.route.timeLeft(red.s) - me.route.timeLeft(me.s) - this.penalty,
       metres: (red.route.length - red.s) - (me.route.length - me.s),
     };
   }
+  _ghostPenalty(t) { return Math.max(0, this.ghost.penaltyAt(t) - this.ghost.penaltyAt(this.ghostStart)); }
+  timeLeft() { return this.ghost ? this.ghost.duration - this.ghost.timeAt(this.me.s) : this.me.route.timeLeft(this.me.s); }
   finish(arrived) {
     const r = this.red, tail = r.route.timeLeft(r.route.length - ARRIVE);
     this.state = 'done';
     const mine = this.elapsed + this.penalty;
-    const red = r.finishedAt ?? this.elapsed + Math.max(0, r.route.timeLeft(r.s) - tail);
+    const end = this.ghost?.timeAt(r.route.length - ARRIVE);
+    const red = this.ghost ? end - this.ghostStart + this._ghostPenalty(end) : r.finishedAt ?? this.elapsed + Math.max(0, r.route.timeLeft(r.s) - tail);
     this.result = { arrived, mine, red, raw: this.elapsed, penalty: this.penalty, stops: this.stops, driven: this.driven };
   }
+}
+
+const round6 = x => Math.round(x * 1e6) / 1e6;
+// Grava uma viagem em linhas [segundos, lat, lon]. Uma paragem são duas linhas no mesmo sítio.
+export class Recorder {
+  constructor() { this.rows = []; this.last = null; this.state = 'armed'; this.v = 0; this.length = 0; this.heading = 0; this.t0 = 0; }
+  get elapsed() { return this.last && this.state === 'recording' ? this.last.t - this.t0 : 0; }
+  add(fix) {
+    if (fix.accuracy > 50) return;
+    const prev = this.last; if (prev && fix.t <= prev.t) return;
+    const v = this.v = fixSpeed(prev, fix); this.last = fix;
+    const row = (t, p) => this.rows.push([Math.round((t - this.t0) * 10) / 10, round6(p[0]), round6(p[1])]);
+    if (this.state === 'armed') {
+      if (v < START_V) return;
+      const first = prev && fix.t - prev.t < 5 ? prev : fix;
+      this.state = 'recording'; this.t0 = first.t; row(first.t, first.p);
+      if (first === fix) return;
+    }
+    const a = this.rows.at(-1), b = this.rows.at(-2), at = [a[1], a[2]], d = dist(at, fix.p), t = fix.t - this.t0;
+    if (v < STOP_V) {
+      if (b && b[1] === a[1] && b[2] === a[2]) a[0] = Math.round(t * 10) / 10; else row(fix.t, at);
+    } else if (d >= 4 && d / Math.max(1, t - a[0]) < 70) { this.length += d; this.heading = bearing(at, fix.p); row(fix.t, fix.p); }
+  }
+  // Viagem pronta a guardar, sem o tempo parado no fim. Com tail, junta os últimos metros da
+  // viagem anterior (a corrida acaba um pouco antes do destino e a gravação não deve encolher).
+  result(tail = null) {
+    const rows = this.rows.map(r => [...r]), n = () => rows.length;
+    if (tail) {
+      const from = tail.ghost.timeAt(tail.s), base = this.elapsed;
+      for (const [t, lat, lon] of tail.ghost.rows) if (t > from) rows.push([Math.round((base + t - from) * 10) / 10, lat, lon]);
+    }
+    while (n() > 1 && rows[n() - 1][1] === rows[n() - 2][1] && rows[n() - 1][2] === rows[n() - 2][2]) rows.pop();
+    return rows;
+  }
+}
+export const trackPoints = rows => rows.filter((r, i) => !i || r[1] !== rows[i - 1][1] || r[2] !== rows[i - 1][2]).map(r => [r[1], r[2]]);
+
+// Viagem gravada, pronta a repetir. limits: por ponto, {limit, known} ou null.
+export class Ghost {
+  constructor(rows, limits = null) {
+    this.rows = rows; const points = trackPoints(rows);
+    this.route = new Route(points, points.map((_, i) => ({ limit: 50, known: false, none: !limits?.[i], roundabout: false, ...limits?.[i] })));
+    this.T = rows.map(r => r[0]); this.S = [0];
+    for (let i = 1; i < rows.length; i++) this.S.push(this.S[i - 1] + dist([rows[i - 1][1], rows[i - 1][2]], [rows[i][1], rows[i][2]]));
+    this.duration = this.T.at(-1);
+    this.P = [0];
+    for (let i = 1; i < rows.length; i++) {
+      const dt = this.T[i] - this.T[i - 1], v = dt > 0 ? (this.S[i] - this.S[i - 1]) / dt : 0;
+      const lim = kmh(this.route.limitAt((this.S[i] + this.S[i - 1]) / 2).limit ?? Infinity);
+      this.P.push(this.P[i - 1] + (v > lim + TOLERANCE ? Math.min(dt, 5) * (v - lim) / lim : 0));
+    }
+  }
+  _lerp(xs, ys, x) {   // primeiro ponto em que xs chega a x
+    if (x <= xs[0]) return ys[0];
+    let lo = 0, hi = xs.length - 1; if (x > xs[hi]) return ys[hi];
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (xs[mid] >= x) hi = mid; else lo = mid; }
+    return ys[lo] + (ys[hi] - ys[lo]) * (x - xs[lo]) / (xs[hi] - xs[lo] || 1);
+  }
+  sAt(t) { return this._lerp(this.T, this.S, t); }
+  timeAt(s) { return this._lerp(this.S, this.T, s); }
+  penaltyAt(t) { return this._lerp(this.T, this.P, t); }
 }
 
 // Condutor simulado: gera leituras de GPS como as do telemóvel, uma por segundo.

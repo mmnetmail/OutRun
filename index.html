@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="OutRun">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -22,6 +22,10 @@
     <span><b id="mySpeed">0</b> km/h</span><span>Chegas em <b id="myEta">–</b></span><span>Penalização <b id="penalty">0 s</b></span>
   </div>
 </header>
+<header id="rec" class="panel">
+  <div class="gap"><strong id="recTime">0:00</strong><span><i class="recdot"></i>A gravar viagem</span></div>
+  <div class="stats"><span><b id="recSpeed">0</b> km/h</span><span><b id="recDist">0 m</b> percorridos</span></div>
+</header>
 <p id="notice" role="status" hidden></p>
 
 <div id="controls">
@@ -33,6 +37,7 @@
 </div>
 
 <section id="plan" class="panel sheet">
+  <div class="pair"><button id="record"><i class="recdot"></i>Gravar viagem</button><button id="openTrips">As minhas viagens</button></div>
   <h1>Para onde vamos?</h1>
   <div class="field"><label for="from">Partida</label><input id="from" placeholder="A minha posição" autocomplete="off" enterkeyhint="search"></div>
   <div class="field"><label for="to">Destino</label><input id="to" placeholder="Viseu, centro" autocomplete="off" enterkeyhint="search"></div>
@@ -50,6 +55,30 @@
   </div>
 </section>
 
+<section id="trips" class="panel sheet">
+  <h1>As minhas viagens</h1>
+  <ul id="tripList" class="list"></ul>
+  <p id="noTrips">Ainda não há viagens. Carrega em «Gravar viagem», faz o caminho e dá-lhe um nome no fim.</p>
+  <button data-go="plan">Voltar</button>
+</section>
+
+<section id="trip" class="panel sheet">
+  <div class="field"><label for="tripName">Nome</label><input id="tripName" autocomplete="off" enterkeyhint="done" maxlength="60"></div>
+  <p class="eta"><strong id="tripTime"></strong><span id="tripInfo"></span></p>
+  <p class="soft">Os carros partem quando arrancares. O vermelho repete esta viagem tal como foi gravada.</p>
+  <button id="tripPlay" class="primary">Play</button>
+  <button id="tripSim">Simular em casa</button>
+  <div class="pair"><button data-go="trips">Voltar</button><button id="tripDelete">Apagar</button></div>
+</section>
+
+<section id="save" class="panel sheet">
+  <h1>Guardar esta viagem</h1>
+  <p class="eta"><strong id="saveTime"></strong><span id="saveInfo"></span></p>
+  <div class="field"><label for="saveName">Nome</label><input id="saveName" placeholder="Ir ao trabalho" autocomplete="off" enterkeyhint="done" maxlength="60"></div>
+  <button id="saveOk" class="primary">Guardar</button>
+  <button id="saveNo">Deitar fora</button>
+</section>
+
 <section id="done" class="panel sheet">
   <h1 id="verdict"></h1>
   <table><tbody>
@@ -57,9 +86,10 @@
     <tr><th><i class="swatch red"></i>Vermelho</th><td id="resRed"></td></tr>
   </tbody></table>
   <p id="resNote"></p>
+  <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
 <script src="vendor/maplibre-gl.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

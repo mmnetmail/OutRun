@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Route, Race, SimDriver, dist } from '../engine.js';
+import { Route, Race, SimDriver, Recorder, Ghost, dist } from '../engine.js';
 
 const seeded = (a = 7) => () => ((a = (a * 16807) % 2147483647) / 2147483647);
 const line = (km, limit = 50) => {   // para norte, com uma curva a meio
@@ -53,4 +53,63 @@ test('simulação completa chega ao fim com o GPS colado à posição real', () 
     if (race.state === 'racing' && race.elapsed > 5) worst = Math.max(worst, dist(race.me.p, r.pos(sim.s)));
   }
   assert.ok(race.result?.arrived); assert.ok(race.stops > 0); assert.ok(worst < 25, 'erro ' + worst);
+});
+
+// grava uma viagem na rota r com a velocidade dada em cada segundo
+const record = (r, speedAt, max = 3000) => {
+  const rec = new Recorder(); let s = 0;
+  for (let t = 0; t < max && s < r.length; t++) { const v = speedAt(t); s = Math.min(r.length, s + v); rec.add({ t: 1000 + t, p: r.pos(s), speed: v, accuracy: 5 }); }
+  return rec;
+};
+const stopAndGo = t => t < 5 ? 0 : t >= 60 && t < 90 ? 0 : 12;
+
+test('a gravação guarda a paragem e corta a espera antes e depois', () => {
+  const r = line(3), rec = record(r, stopAndGo), end = rec.last;
+  for (let i = 1; i < 60; i++) rec.add({ t: end.t + i, p: end.p, speed: 0, accuracy: 5 });
+  const g = new Ghost(rec.result());
+  assert.ok(Math.abs(g.duration - (r.length / 12 + 30)) < 4, String(g.duration));
+  assert.ok(Math.abs(g.sAt(65) - g.sAt(80)) < 0.01);
+  assert.ok(Math.abs(g.route.length - r.length) < 30);
+});
+test('o vermelho repete a gravação mesmo que eu pare, e só parte quando arranco', () => {
+  const g = new Ghost(record(line(3), stopAndGo).result()), race = new Race(g.route, g); let s = 0;
+  for (let t = 0; t < 120; t++) {
+    const v = t < 20 ? 0 : t < 40 ? 12 : 0; s += v;
+    race.onFix({ t, p: g.route.pos(s), speed: v, accuracy: 5 }); race.tick(1);
+    if (t === 19) { assert.equal(race.state, 'armed'); assert.equal(race.red.s, 0); }
+  }
+  assert.ok(Math.abs(race.red.s - g.sAt(race.ghostStart + race.elapsed)) < 0.01);
+  assert.ok(race.red.s > race.me.s + 300); assert.ok(race.gap().seconds < -20);
+});
+test('repetir igual dá empate; mais devagar perde pelo tempo certo', () => {
+  const g = new Ghost(record(line(3), () => 12).result());
+  const run = v => { const race = new Race(g.route, g); let s = 0; for (let t = 0; t < 900 && race.state !== 'done'; t++) { s = Math.min(g.route.length, s + v); race.onFix({ t, p: g.route.pos(s), speed: v, accuracy: 5 }); race.tick(1); } return race.result; };
+  const same = run(12), slow = run(10);
+  assert.ok(Math.abs(same.mine - same.red) < 4, `${same.mine} ${same.red}`);
+  assert.ok(Math.abs(slow.mine - slow.red - (g.route.length / 10 - g.route.length / 12)) < 6);
+});
+test('o excesso de velocidade conta para os dois', () => {
+  const rows = record(line(3), () => 20).result(), g = new Ghost(rows, rows.map(() => ({ limit: 50, known: true })));
+  assert.ok(Math.abs(g.duration + g.penaltyAt(g.duration) - g.route.length / (50 / 3.6)) < 6);
+});
+test('longe do início não arranca', () => {
+  const g = new Ghost(record(line(3), () => 12).result()), race = new Race(g.route, g);
+  for (let t = 0; t < 10; t++) race.onFix({ t, p: [39.9, -8 + t * 1e-4], speed: 10, accuracy: 5 });
+  assert.equal(race.state, 'armed'); assert.equal(race.far, true);
+});
+test('ida e volta ao mesmo sítio não acaba logo à partida', () => {
+  const pts = []; for (let i = 0; i <= 20; i++) pts.push([40 + i * 0.0009, -8]); for (let i = 19; i >= 0; i--) pts.push([40 + i * 0.0009, -8.0002]);
+  const r = new Route(pts, pts.map(() => ({ limit: 50, known: true }))), g = new Ghost(record(r, () => 12).result());
+  const race = new Race(g.route, g); let s = 0;
+  for (let t = 0; t < 900 && race.state !== 'done'; t++) { s = Math.min(g.route.length, s + 12); race.onFix({ t, p: g.route.pos(s), speed: 12, accuracy: 5 }); race.tick(1); }
+  assert.ok(race.result.arrived); assert.ok(race.driven > g.route.length * 0.9);
+});
+test('gravar por cima muitas vezes não encolhe a viagem', () => {
+  let g = new Ghost(record(line(3), () => 12).result()); const before = g.route.length;
+  for (let k = 0; k < 8; k++) {
+    const race = new Race(g.route, g), rec = new Recorder(); let s = 0;
+    for (let t = 0; t < 900 && race.state !== 'done'; t++) { const v = t < 3 ? 0 : 12; s = Math.min(g.route.length, s + v); const f = { t, p: g.route.pos(s), speed: v, accuracy: 5 }; rec.add(f); race.onFix(f); race.tick(1); }
+    g = new Ghost(rec.result({ ghost: g, s: race.me.s }));
+  }
+  assert.ok(Math.abs(g.route.length - before) < 40, `${before} → ${g.route.length}`);
 });

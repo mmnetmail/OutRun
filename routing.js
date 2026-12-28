@@ -1,4 +1,4 @@
-import { Route, decodePolyline, edgeLimit } from './engine.js';
+import { Route, decodePolyline, edgeLimit } from './engine.js?v=2';
 const VALHALLA = 'https://valhalla1.openstreetmap.de', PHOTON = 'https://photon.komoot.io';
 
 async function getJSON(url, body) {
@@ -55,4 +55,18 @@ export async function planRoute(from, to, pace) {
   const r = await getJSON(VALHALLA + '/route', { locations: [ll(from), ll(to)], costing: 'auto', units: 'kilometers' });
   const leg = r.trip.legs[0], points = decodePolyline(leg.shape);
   return new Route(points, await limitsFor(points, leg.maneuvers), pace);
+}
+
+// Limites de uma viagem gravada: um por ponto, ou null onde o mapa não sabe.
+export async function trackLimits(points) {
+  const out = points.map(() => null), SIZE = 2500, jobs = [];
+  for (let a = 0; a < points.length; a += SIZE) jobs.push((async () => {
+    const r = await getJSON(VALHALLA + '/trace_attributes', {
+      shape: points.slice(a, a + SIZE).map(([lat, lon]) => ({ lat, lon })), shape_match: 'map_snap', costing: 'auto',
+      filters: { action: 'include', attributes: ['edge.speed_limit', 'edge.road_class', 'edge.use', 'edge.density', 'matched.edge_index', 'matched.type'] },
+    });
+    r.matched_points?.forEach((m, i) => { const e = r.edges[m.edge_index]; if (e) out[a + i] = edgeLimit(e); });
+  })());
+  await Promise.all(jobs);
+  return out;
 }

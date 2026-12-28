@@ -9,7 +9,14 @@ Corrida entre o teu carro (cinzento, GPS) e um carro vermelho que faz o mesmo tr
 Abrir http://localhost:8123, escolher partida e destino e carregar em **Simular em casa**.
 No iPhone, o Safari só dá acesso ao GPS se a página estiver num endereço `https`.
 
-## Regras
+## Viagens gravadas
+
+- **Gravar viagem**: a gravação começa quando arrancas; no fim, **Terminar** e dar-lhe um nome.
+- **As minhas viagens**: escolher uma e carregar em **Play**. O vermelho parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
+- No destino podes gravar a viagem de agora por cima da anterior.
+- As viagens ficam só no telemóvel. Para obter os limites de velocidade, o trajeto gravado é enviado ao Valhalla.
+
+## Regras da corrida até um destino
 
 - A corrida só começa quando arrancas. Os dois carros partem lado a lado.
 - Quando paras, o vermelho para. Quando arrancas, ele arranca.
@@ -25,4 +32,4 @@ No iPhone, o Safari só dá acesso ao GPS se a página estiver num endereço `ht
 
 ## Ficheiros
 
-`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `npm test` testes do motor
+`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `trips.js` viagens gravadas · `npm test` testes do motor
