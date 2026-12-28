@@ -14,6 +14,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 - **Gravar viagem**: a gravação começa quando arrancas; no fim, **Terminar** e dar-lhe um nome.
 - **As minhas viagens**: escolher uma e carregar em **Play**. O vermelho parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
+- **Regresso**: o vermelho parte do ponto de chegada e faz a gravação ao contrário. No fim podes guardar o teu regresso real, que passa a ser usado da próxima vez.
 - No destino podes gravar a viagem de agora por cima da anterior.
 - As viagens ficam só no telemóvel. Para obter os limites de velocidade, o trajeto gravado é enviado ao Valhalla.
 

@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="4">
+<meta name="version" content="5">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=4">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=5">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -74,8 +74,9 @@
 
 <section id="trip" class="panel sheet">
   <div class="field"><label for="tripName">Nome</label><input id="tripName" autocomplete="off" enterkeyhint="done" maxlength="60"></div>
+  <div class="choice" role="group" aria-label="Sentido da viagem"><button id="dirGo" aria-pressed="true">Ida</button><button id="dirBack" aria-pressed="false">Regresso</button></div>
   <p class="eta"><strong id="tripTime"></strong><span id="tripInfo"></span></p>
-  <p class="soft">Os carros partem quando arrancares. O vermelho repete esta viagem tal como foi gravada.</p>
+  <p id="tripHint" class="soft"></p>
   <button id="tripPlay" class="primary">Play</button>
   <button id="tripSim">Simular em casa</button>
   <div class="pair"><button data-go="trips">Voltar</button><button id="tripDelete">Apagar</button></div>
@@ -99,7 +100,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=4"></script>
-<script type="module" src="app.js?v=4"></script>
+<script src="vendor/maplibre-gl.js?v=5"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

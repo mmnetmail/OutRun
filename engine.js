@@ -90,17 +90,20 @@ export class Route {
   speed(s) { return this._at(this.v, s); }
   timeLeft(s) { return this._at(this.left, s); }
   limitAt(s) { const k = Math.min(this.n, Math.max(0, Math.round(s / this.step))); return { limit: this.none[k] ? null : this.limit[k], known: this.known[k] }; }
-  // Ponto da rota mais perto de p, entre s0 e s1
-  match(p, s0 = 0, s1 = this.length) {
+  // Ponto da rota mais perto de p, entre s0 e s1. Com head (direção do movimento, em graus),
+  // um troço percorrido ao contrário só ganha se não houver outro razoável por perto.
+  match(p, s0 = 0, s1 = this.length, head = null) {
     const k0 = Math.max(0, Math.floor(s0 / this.step)), k1 = Math.min(this.n - 1, Math.ceil(s1 / this.step));
     const cx = R * rad * Math.cos(p[0] * rad), cy = R * rad;
-    let best = { s: s0, d: Infinity };
+    let best = { s: s0, d: Infinity, cost: Infinity, opposed: false };
     for (let k = k0; k <= k1; k++) {
       const ax = (this.grid[k][1] - p[1]) * cx, ay = (this.grid[k][0] - p[0]) * cy;
       const dx = (this.grid[k + 1][1] - p[1]) * cx - ax, dy = (this.grid[k + 1][0] - p[0]) * cy - ay;
       const f = Math.min(1, Math.max(0, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
       const d = Math.hypot(ax + f * dx, ay + f * dy);
-      if (d < best.d) best = { s: (k + f) * this.step, d };
+      if (d >= best.cost) continue;
+      const opposed = head != null && Math.abs(angleDiff(head, Math.atan2(dx, dy) / rad)) > 100, cost = d + (opposed ? 45 : 0);
+      if (cost < best.cost) best = { s: (k + f) * this.step, d, cost, opposed };
     }
     return best;
   }
@@ -123,7 +126,7 @@ export class Race {
     this.state = 'armed'; this.elapsed = 0; this.paused = false;
     this.red = { route, s: 0, v: 0, finishedAt: null };
     this.me = { route, s: 0, v: 0, p: route.pos(0), heading: route.heading(0), off: false, correction: 0 };
-    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0;
+    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0; this.course = null; this.opposed = 0;
     this.lastFix = null; this.fixAge = Infinity; this.slowSince = null; this.offSince = null;
   }
   // fix: {t: segundos, p: [lat, lon], speed: m/s ou null, accuracy: m}
@@ -136,17 +139,25 @@ export class Race {
     this.lastFix = fix; this.fixAge = 0; me.v = v;
 
     if (this.ghost && this.state === 'armed') {
-      const m = me.route.match(fix.p, 0, Math.min(1000, me.route.length / 2));
+      // Primeiro junto à partida: o trajeto pode voltar a passar por ela mais à frente.
+      let m = me.route.match(fix.p, 0, Math.min(150, me.route.length / 2));
+      if (m.d > OFF_ROUTE) m = me.route.match(fix.p, 0, Math.min(1000, me.route.length / 2));
       this.far = m.d > OFF_ROUTE; me.p = fix.p;
       if (this.far || v < START_V) return;
       this.state = 'racing'; me.s = m.s;
       this.ghostStart = this.ghost.timeAt(m.s); this.red.s = m.s;
       return;
     }
-    let m = me.route.match(fix.p, me.s - 60, me.s + Math.max(150, v * dt * 2 + 100));
+    const cameBack = this.offDriven > 0;   // regressa agora de um desvio
+    if (moved > 5 && v > 2) this.course = bearing(prev.p, fix.p);
+    const head = v > 2 ? this.course : null;
+    let m = me.route.match(fix.p, me.s - 60, me.s + Math.max(150, v * dt * 2 + 100), head);
+    // Vários segundos em sentido contrário: procura noutra passagem pela mesma estrada.
+    this.opposed = m.opposed && m.d <= OFF_ROUTE ? this.opposed + 1 : 0;
+    if (this.opposed >= 5) { const g = me.route.match(fix.p, 0, me.route.length, head); if (!g.opposed && g.d <= 30) { m = g; this.opposed = 0; } }
     // Ao regressar de um desvio procura primeiro para a frente: na ida e volta a estrada repete-se.
-    if (m.d > OFF_ROUTE && this.offDriven) { const f = me.route.match(fix.p, me.s - 60, me.s + this.offDriven * 1.5 + 500); if (f.d < m.d) m = f; }
-    if (m.d > OFF_ROUTE) { const g = me.route.match(fix.p); if (g.d <= OFF_ROUTE) m = g; }
+    if (m.d > OFF_ROUTE && this.offDriven) { const f = me.route.match(fix.p, me.s - 60, me.s + this.offDriven * 1.5 + 500, head); if (f.d < m.d) m = f; }
+    if (m.d > OFF_ROUTE) { const g = me.route.match(fix.p, 0, me.route.length, head); if (g.d <= OFF_ROUTE) m = g; }
     if (m.d <= OFF_ROUTE + fix.accuracy / 2) {
       me.off = false; this.offSince = null;
       me.correction = m.s - me.s;
@@ -177,7 +188,9 @@ export class Race {
     } else { this.slowSince = null; if (v > GO_V) this.held = false; }
 
     if (this.ghost && this.driven < me.route.length * 0.5) return;   // viagens que acabam onde começam
-    if (dist(fix.p, me.route.pos(me.route.length)) < ARRIVE || (!me.off && me.route.length - m.s < ARRIVE)) this.finish(true);
+    // Passar ao lado do destino a meio do caminho não conta: só perto do fim do trajeto.
+    const left = me.route.length - m.s, near = dist(fix.p, me.route.pos(me.route.length)) < ARRIVE;
+    if (!me.off && (left < ARRIVE || (near && (left < 150 || (cameBack && this.driven > me.route.length * 0.8))))) this.finish(true);
   }
   tick(dt) {
     if (this.state !== 'racing' || this.paused) return;
@@ -271,6 +284,9 @@ export class Recorder {
   }
 }
 export const trackPoints = rows => rows.filter((r, i) => !i || r[1] !== rows[i - 1][1] || r[2] !== rows[i - 1][2]).map(r => [r[1], r[2]]);
+
+// A mesma viagem ao contrário: cada troço e cada paragem demoram o mesmo.
+export const reverseRows = rows => rows.map(([t, lat, lon]) => [Math.round((rows.at(-1)[0] - t) * 10) / 10, lat, lon]).reverse();
 
 // Viagem gravada, pronta a repetir. limits: por ponto, {limit, known} ou null.
 export class Ghost {

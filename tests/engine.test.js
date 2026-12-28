@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Route, Race, SimDriver, Recorder, Ghost, dist } from '../engine.js';
+import { Route, Race, SimDriver, Recorder, Ghost, reverseRows, dist } from '../engine.js';
 
 const seeded = (a = 7) => () => ((a = (a * 16807) % 2147483647) / 2147483647);
 const line = (km, limit = 50) => {   // para norte, com uma curva a meio
@@ -122,4 +122,52 @@ test('o vermelho anda os km/h escolhidos abaixo do limite de cada estrada', () =
 test('com a opção desligada o vermelho não para comigo', () => {
   const run = mirror => { const r = line(4), race = new Race(r, null, mirror); let s = 0; for (let t = 0; t < 80; t++) { const v = t < 30 ? 12 : 0; s += v; race.onFix({ t, p: r.pos(s), speed: v, accuracy: 5 }); race.tick(1); } return race; };
   assert.equal(run(true).red.v, 0); const free = run(false); assert.ok(free.red.v > 5); assert.ok(free.red.s > run(true).red.s + 300);
+});
+
+test('o regresso faz a gravação ao contrário, com os mesmos tempos e paragens', () => {
+  const rows = record(line(3), stopAndGo).result(), go = new Ghost(rows), back = new Ghost(reverseRows(rows));
+  assert.ok(Math.abs(back.duration - go.duration) < 0.11); assert.ok(Math.abs(back.route.length - go.route.length) < 0.01);
+  assert.ok(dist(back.route.pos(0), go.route.pos(go.route.length)) < 1);
+  for (const t of [20, 70, 150, 240]) assert.ok(Math.abs(back.sAt(back.duration - t) - (go.route.length - go.sAt(t))) < 1);
+  const race = new Race(back.route, back); let s = 0;
+  for (let t = 0; t < 900 && race.state !== 'done'; t++) { const v = t < 5 ? 0 : 12; s = Math.min(back.route.length, s + v); race.onFix({ t, p: back.route.pos(s), speed: v, accuracy: 5 }); race.tick(1); }
+  assert.ok(race.result.arrived); assert.ok(Math.abs(race.result.red - race.result.mine - 30) < 5);   // sem a paragem de 30 s
+});
+test('o regresso pela faixa contrária conta como o mesmo caminho', () => {
+  const back = new Ghost(reverseRows(record(line(3), () => 12).result())), race = new Race(back.route, back); let s = 0;
+  for (let t = 0; t < 900 && race.state !== 'done'; t++) { s = Math.min(back.route.length, s + 12); const p = back.route.pos(s); race.onFix({ t, p: [p[0] + 0.00018, p[1] + 0.00018], speed: 12, accuracy: 5 }); race.tick(1); assert.equal(race.me.off, false); }
+  assert.ok(race.result.arrived);
+});
+
+test('passar ao lado do destino a meio do caminho não acaba a corrida', () => {
+  // vai para norte 1 km, passa pelo destino e volta a ele depois de mais 500 m de ida e volta
+  const pts = []; for (let i = 0; i <= 15; i++) pts.push([40 + i * 0.0009, -8]); for (let i = 14; i >= 10; i--) pts.push([40 + i * 0.0009, -8.0001]);
+  const r = new Route(pts, pts.map(() => ({ limit: 50, known: true }))), g = new Ghost(record(r, () => 12).result());
+  for (const race of [new Race(g.route, g), new Race(r)]) {
+    const route = race.me.route; let s = 0;
+    for (let t = 0; t < 900 && race.state !== 'done'; t++) { s = Math.min(route.length, s + 12); race.onFix({ t, p: route.pos(s), speed: 12, accuracy: 5 }); race.tick(1); }
+    assert.ok(race.result.arrived); assert.ok(race.driven > route.length * 0.93, `${race.driven} de ${route.length}`);
+  }
+});
+test('chegar ao destino por outro caminho acaba a corrida', () => {
+  const g = new Ghost(record(line(3), () => 12).result()), race = new Race(g.route, g), a = g.route.pos(1200), b = g.route.pos(g.route.length);
+  let t = 0; const fix = p => { race.onFix({ t: t++, p, speed: 12, accuracy: 5 }); race.tick(1); };
+  for (let s = 0; s <= 1200; s += 12) fix(g.route.pos(s));
+  const via = [a[0], b[1]];   // corta a esquina, longe do trajeto
+  for (const [p, q] of [[a, via], [via, b]]) for (let k = 1, n = Math.ceil(dist(p, q) / 12); k <= n && race.state !== 'done'; k++) fix([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]);
+  assert.equal(race.state, 'done');
+});
+
+test('numa inversão de marcha não se perde, mesmo com o GPS desviado', () => {
+  // 700 m para norte, inverte e volta 1,8 km para sul com as faixas a 9 m uma da outra
+  const pts = []; for (let i = 0; i <= 8; i++) pts.push([40 + i * 0.0009, -8]); for (let i = 8; i >= -12; i--) pts.push([40 + i * 0.0009, -8.0001]);
+  const r = new Route(pts, pts.map(() => ({ limit: 50, known: true })));
+  for (const off of [-0.00015, 0, 0.00015]) for (const v of [6, 13, 25]) {
+    const race = new Race(r); let s = 0, worst = 0;
+    for (let t = 0; t < 900 && race.state !== 'done'; t++) {
+      s = Math.min(r.length, s + v); const p = r.pos(s); race.onFix({ t, p: [p[0], p[1] + off], speed: v, accuracy: 6 });
+      if (t > 3 && s < r.length - 60) worst = Math.max(worst, Math.abs(race.me.s + race.me.correction - s)); race.tick(1);
+    }
+    assert.ok(race.result?.arrived, `desvio ${off}, ${v} m/s`); assert.ok(worst < 60, `erro ${worst} com desvio ${off}, ${v} m/s`);
+  }
 });

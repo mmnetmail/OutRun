@@ -52,6 +52,8 @@ th { text-align: left; font-weight: 500; } td { text-align: right; font-weight: 
 body:not([data-screen=plan]) #plan, body:not([data-screen=settings]) #settings, body:not([data-screen=done]) #done, body:not([data-screen=trips]) #trips, body:not([data-screen=trip]) #trip, body:not([data-screen=save]) #save,
 body:not([data-screen=race]) :is(#hud, #controls, #rec), body[data-mode=rec] :is(#hud, #view, #pause), body[data-mode=ghost] #pause, body:not([data-mode=rec]) #rec { display: none; }
 #rec { top: calc(env(safe-area-inset-top) + 10px); padding: 12px 16px; display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-top: 14px; border-radius: 14px; background: var(--fill); }
+.choice button { min-height: 44px; border-radius: 10px; background: none; } .choice [aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .recdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--red); margin-right: 8px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 0; } #plan .pair { margin: 0 0 16px; } .pair button { padding: 0 8px; font-size: 16px; }
 .soft { color: var(--soft); font-size: 15px; }

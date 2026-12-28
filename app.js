@@ -1,6 +1,6 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, dist } from './engine.js?v=4';
-import { search, planRoute, trackLimits } from './routing.js?v=4';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=4';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, dist } from './engine.js?v=5';
+import { search, planRoute, trackLimits } from './routing.js?v=5';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=5';
 
 const $ = id => document.getElementById(id), body = document.body;
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -149,7 +149,7 @@ function start(mode, simulated) {
 }
 function status() {
   if (!race) return rec.state === 'recording' ? '' : rec.last ? 'Pronto. A gravação começa quando arrancares.' : 'À procura do GPS…';
-  if (race.far) return 'Vai até ao início da viagem gravada para começar';
+  if (race.far) return dir === 'back' ? 'Vai até ao ponto de chegada para começar o regresso' : 'Vai até ao início da viagem gravada para começar';
   if (race.ghost && race.me.off) return 'Fora do trajeto gravado. O vermelho continua.';
   if (race.paused) return 'Em pausa';
   if (race.state === 'armed') return sim ? 'A arrancar…' : race.lastFix ? 'Pronto. A corrida começa quando arrancares.' : 'À procura do GPS…';
@@ -245,13 +245,13 @@ function showResult() {
   $('resNote').textContent = `${r.stops === 1 ? '1 paragem' : r.stops + ' paragens'}, ${metres(r.driven)}. ` + (r.penalty >= 1 ? `Tempo de viagem ${clock(r.raw)}, mais ${clock(r.penalty)} de penalização por excesso de velocidade.` : 'Sem penalizações por velocidade.');
   const full = race.ghost && rec && (r.arrived || race.driven >= race.me.route.length * 0.8);
   unsaved = full ? rec.result(r.arrived && !race.me.off ? { ghost, s: race.me.s } : null) : null;
-  $('overwrite').hidden = !full; $('overwrite').disabled = false; if (full) $('overwrite').textContent = `Gravar por cima de «${trip.name}»`;
+  $('overwrite').hidden = !full; $('overwrite').disabled = false; if (full) $('overwrite').textContent = dir === 'go' ? `Gravar por cima de «${trip.name}»` : trip.back ? `Gravar por cima do regresso de «${trip.name}»` : `Guardar como regresso de «${trip.name}»`;
   body.dataset.screen = 'done';
 }
 function reset() {
   const back = body.dataset.mode === 'ghost' && trip;
   race = null; rec = null; sim = null; unsaved = null; redCar.remove(); meCar.remove(); draw('redRoute', null);
-  if (back) { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); openTrip(trip.id); return; }
+  if (back) { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); openTrip(trip.id, dir); return; }
   showPlan();
 }
 function showPlan() {
@@ -270,16 +270,23 @@ $('again').onclick = () => { const mode = body.dataset.mode; reset(); if (mode =
 const tripInfo = rows => { const g = new Ghost(rows); return { time: mins(g.duration), length: g.route.length }; };
 const isGood = rows => { try { return rows.length > 2 && new Ghost(rows).route.length >= 200; } catch { return false; } };
 // Os limites são um extra: sem internet a viagem fica guardada na mesma e tenta-se mais tarde.
-async function addLimits(t) {
-  if (t.limits) return;
+// O regresso gravado, quando existe, fica em trip.back com os seus próprios limites.
+async function addLimits(id, back) {
+  const part = t => back ? t?.back : t, before = part(listTrips().find(t => t.id === id));
+  if (!before || before.limits) return;
   try {
-    const limits = await trackLimits(trackPoints(t.rows)), stored = listTrips().find(x => x.id === t.id);
-    if (!stored || stored.date !== t.date) return;
-    t.limits = limits.map(l => l && [l.limit, +l.known]); stored.limits = t.limits; saveTrip(stored);
-    if (trip?.id === t.id && !race) { trip.limits = t.limits; ghost = makeGhost(trip); }
+    const limits = (await trackLimits(trackPoints(before.rows))).map(l => l && [l.limit, +l.known]);
+    const stored = listTrips().find(t => t.id === id), target = part(stored);
+    if (!target || target.date !== before.date) return;
+    target.limits = limits; saveTrip(stored);
+    if (trip?.id === id && !race) { trip = stored; ghost = makeGhost(trip, dir); }
   } catch (err) { console.warn('limites da viagem', err.message); }
 }
-const makeGhost = t => new Ghost(t.rows, t.limits?.map(l => l && { limit: l[0], known: !!l[1] }));
+function makeGhost(t, dir) {
+  const own = dir === 'back' && t.back, flip = dir === 'back' && !own, from = own || t;
+  const limits = from.limits?.map(l => l && { limit: l[0], known: !!l[1] });
+  return new Ghost(flip ? reverseRows(from.rows) : from.rows, flip ? limits?.reverse() : limits);
+}
 
 function openTrips() {
   body.dataset.screen = 'trips'; const all = listTrips(); draw('route', null); destPin.remove(); notice('');
@@ -290,13 +297,29 @@ function openTrips() {
     b.append(t.name, small); b.onclick = () => openTrip(t.id); li.append(b); return li;
   }));
 }
-function openTrip(id) {
+let dir = 'go', dirSeq = 0;
+function openTrip(id, wanted = null) {
   trip = listTrips().find(t => t.id === id); if (!trip) { openTrips(); return; }
-  ghost = makeGhost(trip); body.dataset.screen = 'trip'; $('tripDelete').textContent = 'Apagar';
-  $('tripName').value = trip.name; $('tripTime').textContent = mins(ghost.duration); $('tripInfo').textContent = metres(ghost.route.length);
-  draw('route', ghost.route); destPin.setLngLat(lngLat(ghost.route.pos(ghost.route.length))).addTo(map);
-  fit(ghost.route.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('trip').offsetHeight + 40, innerHeight * 0.65) });
-  addLimits(trip);
+  body.dataset.screen = 'trip'; $('tripDelete').textContent = 'Apagar'; $('tripName').value = trip.name;
+  setDir(wanted || 'go'); addLimits(id, false); addLimits(id, true);
+  if (wanted) return;
+  // Se já estás no destino, propõe logo o regresso.
+  const seq = dirSeq;
+  locate().then(p => {
+    if (seq !== dirSeq || body.dataset.screen !== 'trip') return;
+    const { route } = ghost;
+    if (dist(p, route.pos(route.length)) < 300 && dist(p, route.pos(0)) > 300) setDir('back');
+  }, () => {});
+}
+function setDir(d) {
+  dir = d; dirSeq++; ghost = makeGhost(trip, dir); const { route } = ghost;
+  $('dirGo').setAttribute('aria-pressed', d === 'go'); $('dirBack').setAttribute('aria-pressed', d === 'back');
+  $('tripTime').textContent = mins(ghost.duration); $('tripInfo').textContent = metres(route.length);
+  $('tripHint').textContent = d === 'go' ? 'Os carros partem quando arrancares. O vermelho repete esta viagem tal como foi gravada.'
+    : trip.back ? 'Começa no ponto de chegada. O vermelho repete o último regresso que gravaste.'
+    : 'Começa no ponto de chegada. O vermelho faz a viagem gravada ao contrário.';
+  draw('route', route); destPin.setLngLat(lngLat(route.pos(route.length))).addTo(map);
+  fit(route.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('trip').offsetHeight + 40, innerHeight * 0.65) });
 }
 function stopRecording() {
   const rows = rec.result(); stopAll(); rec = null; meCar.remove(); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
@@ -311,8 +334,15 @@ function askName(rows) {
 }
 function store(rows, name, id) {
   const g = new Ghost(rows), t = { id, name, date: Date.now(), duration: g.duration, length: g.route.length, rows };
+  const old = listTrips().find(x => x.id === id); if (old?.back) t.back = old.back;
   if (!saveTrip(t)) return null;
-  addLimits(t); return t;
+  addLimits(id, false); return t;
+}
+// Um regresso nunca substitui a ida: fica guardado ao lado dela.
+function storeBack(rows, id) {
+  const t = listTrips().find(x => x.id === id); if (!t) return null;
+  t.back = { rows, date: Date.now() }; if (!saveTrip(t)) return null;
+  addLimits(id, true); return t;
 }
 // Um segundo toque confirma o que não se pode desfazer.
 function confirmTap(b, label, action) {
@@ -322,6 +352,8 @@ function confirmTap(b, label, action) {
 $('record').onclick = () => start('rec', false);
 $('openTrips').onclick = openTrips;
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go === 'trips') openTrips(); else { body.dataset.screen = 'plan'; showPlan(); } });
+$('dirGo').onclick = () => setDir('go');
+$('dirBack').onclick = () => setDir('back');
 $('tripPlay').onclick = () => start('ghost', false);
 $('tripSim').onclick = () => start('ghost', true);
 $('tripName').onchange = () => {
@@ -338,7 +370,7 @@ $('saveOk').onclick = () => {
 };
 $('saveNo').onclick = () => confirmTap($('saveNo'), 'Deitar fora', () => { clearDraft(); unsaved = null; body.dataset.screen = 'plan'; showPlan(); });
 $('overwrite').onclick = () => {
-  const t = isGood(unsaved) && store(unsaved, trip.name, trip.id);
+  const t = isGood(unsaved) && (dir === 'back' ? storeBack(unsaved, trip.id) : store(unsaved, trip.name, trip.id));
   $('overwrite').disabled = !!t; $('overwrite').textContent = t ? 'Viagem gravada' : 'Não consegui gravar. Tentar de novo';
 };
 const draft = readDraft();
