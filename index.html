@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>OutRun</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OutRun">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="plan">
+<div id="map"></div>
+
+<header id="hud" class="panel">
+  <div class="gap"><strong id="gapTime">0 s</strong><span id="gapText">Lado a lado</span></div>
+  <div id="limit" aria-label="Limite de velocidade">50</div>
+  <div class="track"><i id="dotRed"></i><i id="dotMe"></i></div>
+  <div class="stats">
+    <span><b id="mySpeed">0</b> km/h</span><span>Chegas em <b id="myEta">–</b></span><span>Penalização <b id="penalty">0 s</b></span>
+  </div>
+</header>
+<p id="notice" role="status" hidden></p>
+
+<div id="controls">
+  <button id="view">Ver os dois</button>
+  <button id="simStop" class="sim">Parar o cinzento</button>
+  <button id="simRate" class="sim">1×</button>
+  <button id="pause">Pausa</button>
+  <button id="end">Terminar</button>
+</div>
+
+<section id="plan" class="panel sheet">
+  <h1>Para onde vamos?</h1>
+  <div class="field"><label for="from">Partida</label><input id="from" placeholder="A minha posição" autocomplete="off" enterkeyhint="search"></div>
+  <div class="field"><label for="to">Destino</label><input id="to" placeholder="Viseu, centro" autocomplete="off" enterkeyhint="search"></div>
+  <ul id="results" hidden></ul>
+  <p id="hint">Escreve um sítio ou toca no mapa para marcar o destino.</p>
+  <div id="summary" hidden>
+    <p class="eta"><strong id="eta"></strong><span id="km"></span></p>
+    <fieldset><legend>Ritmo do carro vermelho</legend>
+      <label><input type="radio" name="pace" value="0.9"><span>Calmo</span></label>
+      <label><input type="radio" name="pace" value="0.95"><span>Normal</span></label>
+      <label><input type="radio" name="pace" value="1" checked><span>No limite</span></label>
+    </fieldset>
+    <button id="play" class="primary">Play</button>
+    <button id="simulate">Simular em casa</button>
+  </div>
+</section>
+
+<section id="done" class="panel sheet">
+  <h1 id="verdict"></h1>
+  <table><tbody>
+    <tr><th><i class="swatch me"></i>Tu</th><td id="resMe"></td></tr>
+    <tr><th><i class="swatch red"></i>Vermelho</th><td id="resRed"></td></tr>
+  </tbody></table>
+  <p id="resNote"></p>
+  <button id="again" class="primary">Nova viagem</button>
+</section>
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

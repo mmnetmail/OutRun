@@ -1,0 +1,227 @@
+import { Race, SimDriver, dist } from './engine.js';
+import { search, planRoute } from './routing.js';
+
+const $ = id => document.getElementById(id), body = document.body;
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const map = new maplibregl.Map({
+  container: 'map', style: `https://tiles.openfreemap.org/styles/${dark ? 'fiord' : 'liberty'}`,
+  center: [-8.1, 40.3], zoom: 6.3, attributionControl: { compact: true }, pitchWithRotate: false,
+});
+const lngLat = p => [p[1], p[0]];
+let here = null, from = null, to = null, route = null, planId = 0;
+let race = null, sim = null, rate = 1, view = 'me', watchId = null, wake = null, rerouting = 0, lastFrame = 0, endArmed = 0, camera = null;
+
+const car = (cls, color, glass) => {
+  const el = document.createElement('div'); el.className = 'car ' + cls;
+  el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg>`;
+  return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' });
+};
+const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
+const destPin = new maplibregl.Marker({ color: '#15191d' });
+
+function notice(text, ms = 0) {
+  clearTimeout(notice.timer); $('notice').textContent = text || ''; $('notice').hidden = !text;
+  if (text && ms) notice.timer = setTimeout(() => notice(''), ms);
+}
+const mins = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const metres = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+
+// ---- Mapa ----
+const styleReady = new Promise(ok => map.once('load', ok));
+styleReady.then(() => {
+  document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+  const line = (id, color, width, opacity = 1) => {
+    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id, type: 'line', source: id, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity } });
+  };
+  line('redRoute', '#d8231f', 6, 0.5); line('route', '#2f7de1', 7, 0.75);
+});
+async function draw(id, r) {
+  await styleReady;
+  map.getSource(id).setData(r ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.grid.map(lngLat) } } : { type: 'FeatureCollection', features: [] });
+}
+function fit(points, padding, duration = 600) {
+  const b = new maplibregl.LngLatBounds(); points.forEach(p => b.extend(lngLat(p)));
+  map.fitBounds(b, { padding, duration, maxZoom: 17, bearing: 0 });
+}
+map.on('click', e => { if (body.dataset.screen === 'plan') { $('results').hidden = true; setPlace('to', { name: 'Ponto no mapa', p: [e.lngLat.lat, e.lngLat.lng] }); } });
+
+// ---- Escolha do trajeto ----
+const locate = () => new Promise((ok, no) => navigator.geolocation
+  ? navigator.geolocation.getCurrentPosition(g => ok(here = [g.coords.latitude, g.coords.longitude]), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 })
+  : no(new Error('sem GPS')));
+
+function setPlace(which, place) {
+  $(which).value = place.name; $(which).blur();
+  if (which === 'to') { to = place.p; destPin.setLngLat(lngLat(to)).addTo(map); } else from = place.p;
+  plan();
+}
+async function plan() {
+  const id = ++planId; route = null; $('summary').hidden = true; draw('route', null);
+  if (!to) return;
+  $('hint').hidden = false; $('hint').textContent = 'A calcular o trajeto…';
+  let start = from;
+  if (!start) {
+    try { start = await locate(); }
+    catch { if (id === planId) { $('hint').textContent = 'Não consigo saber onde estás. Autoriza a localização ou escreve a partida.'; } return; }
+  }
+  try {
+    const r = await planRoute(start, to, +document.querySelector('[name=pace]:checked').value);
+    if (id !== planId) return;
+    route = r; $('eta').textContent = mins(r.duration); $('km').textContent = `${metres(r.length)}, sem trânsito nem semáforos`;
+    $('hint').hidden = true; $('summary').hidden = false;
+    draw('route', r); fit(r.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
+  } catch (err) { console.error(err); if (id === planId) $('hint').textContent = 'Não consegui calcular o trajeto. Verifica a internet ou escolhe outro ponto.'; }
+}
+for (const which of ['from', 'to']) {
+  let timer, seq = 0;
+  const run = async () => {
+    const q = $(which).value.trim(), n = ++seq;
+    if (q.length < 3) { $('results').hidden = true; return; }
+    try {
+      const found = await search(q, from || here);
+      if (n !== seq) return;
+      $('results').replaceChildren(...found.map(f => {
+        const li = document.createElement('li'), b = document.createElement('button'), small = document.createElement('small');
+        b.append(f.name, small); small.textContent = f.detail; li.append(b);
+        b.onclick = () => { seq++; $('results').hidden = true; setPlace(which, f); };
+        return li;
+      }));
+      $('results').hidden = !found.length; $('hint').hidden = found.length > 0;
+      if (!found.length) $('hint').textContent = 'Não encontrei esse sítio. Tenta outro nome ou toca no mapa.';
+    } catch { if (n === seq) { $('hint').hidden = false; $('hint').textContent = 'A pesquisa falhou. Verifica a internet.'; } }
+  };
+  $(which).addEventListener('input', () => {
+    clearTimeout(timer); seq++;
+    if (which === 'from') from = null; else to = null;
+    planId++; route = null; $('summary').hidden = true; draw('route', null);
+    if (which === 'from' && !$(which).value.trim()) { $('results').hidden = true; plan(); return; }
+    timer = setTimeout(run, 350);
+  });
+  $(which).addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); run(); $(which).blur(); } });
+}
+document.querySelectorAll('[name=pace]').forEach(r => r.onchange = plan);
+
+// ---- Corrida ----
+async function keepAwake() {
+  try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && race && race.state !== 'done') keepAwake(); });
+
+function start(simulated) {
+  if (!route) return;
+  race = new Race(route); sim = simulated ? new SimDriver(route) : null;
+  rate = 1; $('simRate').textContent = '1×'; $('simStop').textContent = 'Parar o cinzento'; $('pause').textContent = 'Pausa';
+  body.classList.toggle('simulated', simulated); body.dataset.screen = 'race';
+  view = 'me'; $('view').textContent = 'Ver os dois'; camera = null; endArmed = 0; rerouting = 0;
+  redCar.setLngLat(lngLat(race.red.route.pos(0))).addTo(map); meCar.setLngLat(lngLat(race.me.p)).addTo(map);
+  keepAwake(); lastFrame = performance.now(); requestAnimationFrame(frame);
+  if (!simulated) watchId = navigator.geolocation.watchPosition(
+    g => { here = [g.coords.latitude, g.coords.longitude]; race?.onFix({ t: g.timestamp / 1000, p: here, speed: g.coords.speed, accuracy: g.coords.accuracy }); },
+    e => { if (e.code === 1) { finish(false); notice('Sem autorização para usar a localização', 6000); } },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+}
+function status() {
+  if (race.paused) return 'Em pausa';
+  if (race.state === 'armed') return sim ? 'A arrancar…' : race.lastFix ? 'Pronto. A corrida começa quando arrancares.' : 'À procura do GPS…';
+  if (race.me.off) return 'Saíste do trajeto. A calcular outro caminho…';
+  if (race.fixAge > 6 && !sim) return 'Sem sinal de GPS';
+  if (race.held) return 'Parados';
+  if (race.red.finishedAt != null) return 'O vermelho já chegou';
+  return '';
+}
+let shownStatus = '';
+function hud() {
+  const g = race.gap(), { me, red } = race, even = Math.abs(g.seconds) < 1;
+  $('hud').className = 'panel ' + (even ? '' : g.seconds > 0 ? 'ahead' : 'behind');
+  const s = Math.abs(g.seconds); $('gapTime').textContent = s < 60 ? `${Math.round(s)} s` : `${clock(s)} min`;
+  $('gapText').textContent = even ? 'Lado a lado' : `${g.seconds > 0 ? 'Vais à frente' : 'Vermelho à frente'}`;
+  const d = Math.abs(g.metres);
+  if (!even && d >= 10) $('gapText').textContent += Math.sign(g.metres) === Math.sign(g.seconds) ? `, ${metres(d)}` : '';
+  const l = me.route.limitAt(me.s); $('limit').textContent = l.limit; $('limit').className = l.known ? '' : 'guess';
+  $('mySpeed').textContent = Math.round(me.v * 3.6); $('myEta').textContent = mins(me.route.timeLeft(me.s)); $('penalty').textContent = race.penalty < 60 ? `${Math.round(race.penalty)} s` : clock(race.penalty);
+  const total = red.route.length, pct = left => `${Math.min(100, Math.max(0, 100 * (1 - left / total)))}%`;
+  $('dotRed').style.left = pct(total - red.s); $('dotMe').style.left = pct(me.route.length - me.s);
+  const st = status(); if (st !== shownStatus) { shownStatus = st; notice(st); }
+}
+function moveCamera(dt) {
+  if (view === 'both') {
+    if (performance.now() - (moveCamera.last || 0) > 1500) {
+      moveCamera.last = performance.now();
+      fit([race.me.p, race.red.route.pos(race.red.s)], { top: 230, bottom: 160, left: 60, right: 60 }, 1200);
+    }
+    return;
+  }
+  const onRed = view === 'red', p = onRed ? race.red.route.pos(race.red.s) : race.me.p;
+  const h = onRed ? race.red.route.heading(race.red.s) : race.me.heading, v = onRed ? race.red.v : race.me.v;
+  const zoom = 17.4 - Math.min(2, v * 3.6 / 60);
+  if (!camera) camera = { h, zoom };
+  const k = 1 - Math.exp(-dt * 3);
+  camera.h += (((h - camera.h + 540) % 360) - 180) * k; camera.zoom += (zoom - camera.zoom) * k * 0.4;
+  map.jumpTo({ center: lngLat(p), bearing: camera.h, zoom: camera.zoom, padding: { top: innerHeight * 0.3, bottom: 0, left: 0, right: 0 } });
+}
+async function reroute() {
+  if (rerouting || !race.me.off || Date.now() < (reroute.next || 0)) return;
+  rerouting = 1; reroute.next = Date.now() + 15000; const current = race;
+  try {
+    const r = await planRoute(race.lastFix.p, to, +document.querySelector('[name=pace]:checked').value);
+    if (race === current && race.state === 'racing') { draw('redRoute', race.red.route); race.reroute(r); draw('route', r); }
+  } catch (err) { console.warn('desvio', err.message); }
+  rerouting = 0;
+}
+let lastHud = 0;
+function frame(now) {
+  if (!race) return;
+  const real = Math.max(0, (now - lastFrame) / 1000); lastFrame = now;
+  if (sim) {
+    let dt = Math.min(real, 0.25) * rate;     // ao voltar de segundo plano a simulação não salta
+    if (!race.paused) while (dt > 0 && race.state !== 'done') { const h = Math.min(dt, 0.2); sim.tick(h, f => race.onFix(f)); race.tick(h); dt -= h; }
+  } else race.tick(real);
+  if (race.state === 'done') { showResult(); return; }
+  reroute();
+  redCar.setLngLat(lngLat(race.red.route.pos(race.red.s))).setRotation(race.red.route.heading(race.red.s));
+  meCar.setLngLat(lngLat(race.me.p)).setRotation(race.me.heading);
+  moveCamera(real);
+  if (now - lastHud > 250) { lastHud = now; hud(); }
+  requestAnimationFrame(frame);
+}
+function stopAll() {
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; wake?.release().catch(() => {}); wake = null; shownStatus = ''; notice('');
+}
+function finish(arrived) {
+  if (race.state === 'armed') { stopAll(); reset(); return; }
+  race.finish(arrived);
+}
+function showResult() {
+  stopAll(); const r = race.result, diff = Math.round(r.red) - Math.round(r.mine);
+  $('verdict').textContent = !r.arrived ? 'Viagem terminada antes do destino' : Math.abs(diff) < 1 ? 'Empate!' : diff > 0 ? `Ganhaste por ${clock(diff)}` : `O vermelho ganhou por ${clock(-diff)}`;
+  $('resMe').textContent = r.arrived ? clock(r.mine) : '–'; $('resRed').textContent = r.arrived ? clock(r.red) : '–';
+  $('resNote').textContent = `${r.stops === 1 ? '1 paragem' : r.stops + ' paragens'}, ${metres(r.driven)}. ` + (r.penalty >= 1 ? `Tempo de viagem ${clock(r.raw)}, mais ${clock(r.penalty)} de penalização por excesso de velocidade.` : 'Sem penalizações por velocidade.');
+  body.dataset.screen = 'done';
+}
+function reset() {
+  race = null; sim = null; redCar.remove(); meCar.remove(); draw('redRoute', null); draw('route', route);
+  body.dataset.screen = 'plan'; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  if (route) fit(route.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
+}
+$('play').onclick = () => {
+  if (here && dist(here, route.pos(0)) > 500) { notice('Estás longe da partida. Limpa a partida para usar a tua posição, ou simula.', 5000); return; }
+  start(false);
+};
+$('simulate').onclick = () => start(true);
+$('again').onclick = () => { reset(); if (!from) plan(); };
+$('view').onclick = () => {
+  view = { me: 'both', both: 'red', red: 'me' }[view]; camera = null; moveCamera.last = 0; map.stop();
+  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  $('view').textContent = { me: 'Ver os dois', both: 'Ver o vermelho', red: 'Ver o meu' }[view];
+};
+$('simRate').onclick = () => { rate = { 1: 5, 5: 20, 20: 1 }[rate]; $('simRate').textContent = rate + '×'; };
+$('simStop').onclick = () => { sim.manualStop = !sim.manualStop; $('simStop').textContent = sim.manualStop ? 'Arrancar' : 'Parar o cinzento'; };
+$('pause').onclick = () => { race.setPaused(!race.paused); $('pause').textContent = race.paused ? 'Continuar' : 'Pausa'; };
+$('end').onclick = () => {
+  if (Date.now() - endArmed > 4000) { endArmed = Date.now(); $('end').textContent = 'Confirmar'; setTimeout(() => $('end').textContent = 'Terminar', 4000); return; }
+  endArmed = 0; $('end').textContent = 'Terminar'; finish(false);
+};
