@@ -41,7 +41,10 @@ export function edgeLimit(e) {
 
 // points: [[lat, lon]]; segs: por segmento de points, {limit, known, roundabout}
 export class Route {
-  constructor(points, segs, pace = 1) {
+  // below: km/h que o carro vermelho anda abaixo do limite. base é a mesma rota no limite.
+  constructor(points, segs, below = 0) {
+    this.points = points; this.segs = segs; this.below = below;
+    this.base = below ? new Route(points, segs) : this;
     const cum = [0];
     for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + dist(points[i - 1], points[i]));
     this.length = cum[cum.length - 1];
@@ -59,7 +62,7 @@ export class Route {
     }
     const heads = this.grid.map((p, k) => bearing(this.grid[Math.max(0, k - 1)], this.grid[Math.min(n, k + 1)]));
     const v = this.v = this.limit.map((l, k) => {
-      let m = kmh(l) * pace;
+      let m = kmh(Math.min(l, Math.max(10, l - below)));
       if (slow[k]) m = Math.min(m, kmh(30));
       const a = Math.max(0, k - 2), b = Math.min(n, k + 2);
       const turn = Math.abs(angleDiff(heads[a], heads[b])) * rad;
@@ -73,6 +76,7 @@ export class Route {
     for (let k = n - 1; k >= 0; k--) this.left[k] = this.left[k + 1] + 2 * this.step / (v[k] + v[k + 1]);
     this.duration = this.left[0];
   }
+  withBelow(below) { return below === this.below ? this : new Route(this.points, this.segs, below); }
   _at(arr, s) {
     const x = Math.min(this.n, Math.max(0, s / this.step)), k = Math.min(this.n - 1, Math.floor(x));
     return arr[k] + (arr[k + 1] - arr[k]) * (x - k);
@@ -113,8 +117,9 @@ const OFF_ROUTE = 60, STOP_V = kmh(3), GO_V = kmh(8), START_V = kmh(8), TOLERANC
 // Estados: armed (à espera que arranques) → racing → done
 export class Race {
   // Com ghost, o vermelho repete uma viagem gravada e ignora o que o cinzento fizer.
-  constructor(route, ghost = null) {
-    this.ghost = ghost; this.ghostStart = 0; this.far = false;
+  // mirrorStops: o vermelho para quando o cinzento para.
+  constructor(route, ghost = null, mirrorStops = true) {
+    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.far = false;
     this.state = 'armed'; this.elapsed = 0; this.paused = false;
     this.red = { route, s: 0, v: 0, finishedAt: null };
     this.me = { route, s: 0, v: 0, p: route.pos(0), heading: route.heading(0), off: false, correction: 0 };
@@ -186,7 +191,7 @@ export class Race {
       red.v = (s - red.s) / h; red.s = s;
       if (red.finishedAt == null && s >= red.route.length - ARRIVE) red.finishedAt = this.elapsed;
     } else if (red.finishedAt == null) {
-      if (this.held) red.v = Math.max(0, red.v - 3.5 * h);
+      if (this.held && this.mirrorStops) red.v = Math.max(0, red.v - 3.5 * h);
       else red.v = Math.min(red.v + ACCEL * h, Math.max(1, red.route.speed(red.s)));
       red.s += red.v * h;
       if (red.s >= red.route.length - ARRIVE) { red.finishedAt = this.elapsed; red.v = 0; }
@@ -221,7 +226,7 @@ export class Race {
     };
   }
   _ghostPenalty(t) { return Math.max(0, this.ghost.penaltyAt(t) - this.ghost.penaltyAt(this.ghostStart)); }
-  timeLeft() { return this.ghost ? this.ghost.duration - this.ghost.timeAt(this.me.s) : this.me.route.timeLeft(this.me.s); }
+  timeLeft() { return this.ghost ? this.ghost.duration - this.ghost.timeAt(this.me.s) : this.me.route.base.timeLeft(this.me.s); }
   finish(arrived) {
     const r = this.red, tail = r.route.timeLeft(r.route.length - ARRIVE);
     this.state = 'done';
@@ -296,7 +301,7 @@ export class Ghost {
 // Condutor simulado: gera leituras de GPS como as do telemóvel, uma por segundo.
 export class SimDriver {
   constructor(route, rnd = Math.random) {
-    this.route = route; this.rnd = rnd; this.t = 0; this.s = 0; this.v = 0; this.next = 0; this.wait = 0;
+    route = route.base; this.route = route; this.rnd = rnd; this.t = 0; this.s = 0; this.v = 0; this.next = 0; this.wait = 0;
     this.mood = 1; this.manualStop = false; this.lights = [];
     for (let s = 300; s < route.length - 200; s += 350 + rnd() * 700)
       if (route.limitAt(s).limit <= 50 && rnd() < 0.5) this.lights.push({ s, wait: 6 + rnd() * 22 });

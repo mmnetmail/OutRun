@@ -113,3 +113,13 @@ test('gravar por cima muitas vezes não encolhe a viagem', () => {
   }
   assert.ok(Math.abs(g.route.length - before) < 40, `${before} → ${g.route.length}`);
 });
+
+test('o vermelho anda os km/h escolhidos abaixo do limite de cada estrada', () => {
+  const flat = l => { const p = Array.from({ length: 41 }, (_, i) => [40 + i * 0.0009, -8]); return new Route(p, p.map(() => ({ limit: l, known: true })), 10); };
+  for (const l of [40, 50, 90]) { const r = flat(l); assert.ok(Math.abs(r.speed(r.length / 2) * 3.6 - (l - 10)) < 1e-6); assert.ok(r.base.duration < r.duration); }
+  assert.ok(Math.abs(flat(15).speed(2000) * 3.6 - 10) < 1e-6);   // nunca abaixo de 10
+});
+test('com a opção desligada o vermelho não para comigo', () => {
+  const run = mirror => { const r = line(4), race = new Race(r, null, mirror); let s = 0; for (let t = 0; t < 80; t++) { const v = t < 30 ? 12 : 0; s += v; race.onFix({ t, p: r.pos(s), speed: v, accuracy: 5 }); race.tick(1); } return race; };
+  assert.equal(run(true).red.v, 0); const free = run(false); assert.ok(free.red.v > 5); assert.ok(free.red.s > run(true).red.s + 300);
+});

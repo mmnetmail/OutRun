@@ -1,4 +1,4 @@
-import { Route, decodePolyline, edgeLimit } from './engine.js?v=2';
+import { Route, decodePolyline, edgeLimit } from './engine.js?v=3';
 const VALHALLA = 'https://valhalla1.openstreetmap.de', PHOTON = 'https://photon.komoot.io';
 
 async function getJSON(url, body) {
@@ -50,11 +50,11 @@ async function limitsFor(points, maneuvers) {
   return segs;
 }
 
-export async function planRoute(from, to, pace) {
+export async function planRoute(from, to, below) {
   const ll = p => ({ lat: p[0], lon: p[1] });
   const r = await getJSON(VALHALLA + '/route', { locations: [ll(from), ll(to)], costing: 'auto', units: 'kilometers' });
   const leg = r.trip.legs[0], points = decodePolyline(leg.shape);
-  return new Route(points, await limitsFor(points, leg.maneuvers), pace);
+  return new Route(points, await limitsFor(points, leg.maneuvers), below);
 }
 
 // Limites de uma viagem gravada: um por ponto, ou null onde o mapa não sabe.

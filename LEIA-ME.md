@@ -19,7 +19,7 @@ No iPhone, o Safari só dá acesso ao GPS se a página estiver num endereço `ht
 ## Regras da corrida até um destino
 
 - A corrida só começa quando arrancas. Os dois carros partem lado a lado.
-- Quando paras, o vermelho para. Quando arrancas, ele arranca.
+- Nas opções (roda dentada) escolhes quantos km/h o vermelho anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
 - Se saíres do trajeto, o teu caminho é recalculado; o vermelho mantém o dele.
 - A diferença compara o tempo que falta a cada um até ao destino.
