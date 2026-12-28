@@ -1,6 +1,6 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, dist } from './engine.js?v=5';
-import { search, planRoute, trackLimits } from './routing.js?v=5';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=5';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, dist } from './engine.js?v=6';
+import { search, planRoute, trackLimits } from './routing.js?v=6';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=6';
 
 const $ = id => document.getElementById(id), body = document.body;
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -54,6 +54,32 @@ map.on('click', e => { if (body.dataset.screen === 'plan') { $('results').hidden
 const locate = () => new Promise((ok, no) => navigator.geolocation
   ? navigator.geolocation.getCurrentPosition(g => ok(here = [g.coords.latitude, g.coords.longitude]), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 })
   : no(new Error('sem GPS')));
+
+// Botão da minha posição: centra o mapa e deixa um ponto azul que acompanha até começar uma viagem.
+const hereDot = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'here' }) });
+let hereWatch = null;
+function hideHere() {
+  if (hereWatch != null) navigator.geolocation.clearWatch(hereWatch);
+  hereWatch = null; hereDot.remove(); $('whereAmI').className = '';
+}
+$('whereAmI').onclick = async () => {
+  const b = $('whereAmI'), planning = () => ['plan', 'trips', 'trip', 'settings'].includes(body.dataset.screen);
+  if (b.classList.contains('busy')) return;
+  b.classList.add('busy');
+  try {
+    const p = await locate(); if (!planning()) return;
+    hereDot.setLngLat(lngLat(p)).addTo(map); b.classList.add('on');
+    // A folha tapa a parte de baixo: a posição fica no meio do mapa que se vê.
+    const top = document.querySelector(`#${body.dataset.screen}`).getBoundingClientRect().top;
+    const middle = innerWidth > innerHeight ? innerHeight / 2 : Math.max(90, top / 2);
+    map.easeTo({ center: lngLat(p), zoom: 16, bearing: 0, offset: [0, middle - innerHeight / 2], duration: 700 });
+    hereWatch ??= navigator.geolocation.watchPosition(g => {
+      here = [g.coords.latitude, g.coords.longitude]; hereDot.setLngLat(lngLat(here));
+    }, () => {}, { enableHighAccuracy: true });
+  } catch (e) {
+    notice(e.code === 1 ? 'Autoriza a localização nas definições do Safari' : 'Não consigo saber onde estás. Tenta ao ar livre.', 5000);
+  } finally { b.classList.remove('busy'); }
+};
 
 function setPlace(which, place) {
   $(which).value = place.name; $(which).blur();
@@ -133,6 +159,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // mode: 'limits' (respeita os limites), 'ghost' (repete uma viagem gravada) ou 'rec' (só grava)
 function start(mode, simulated) {
   if (mode === 'limits' && !route) return;
+  hideHere();
   race = mode === 'rec' ? null : mode === 'ghost' ? new Race(ghost.route, ghost) : new Race(route, null, settings.mirrorStops);
   rec = simulated || mode === 'limits' ? null : new Recorder(); recShown = null; lastDraft = 0;
   sim = simulated ? new SimDriver(race.me.route) : null; body.dataset.mode = mode;

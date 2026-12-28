@@ -7,11 +7,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="5">
+<meta name="version" content="6">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=5">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=6">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -28,6 +28,7 @@
   <div class="gap"><strong id="recTime">0:00</strong><span><i class="recdot"></i>A gravar viagem</span></div>
   <div class="stats"><span><b id="recSpeed">0</b> km/h</span><span><b id="recDist">0 m</b> percorridos</span></div>
 </header>
+<button id="whereAmI" aria-label="Mostrar a minha posição"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.500"/><path d="M12 2v3.500M12 18.500V22M2 12h3.500M18.500 12H22"/></g><circle cx="12" cy="12" r="2.600" fill="currentColor"/></svg></button>
 <p id="notice" role="status" hidden></p>
 
 <div id="controls">
@@ -100,7 +101,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=5"></script>
-<script type="module" src="app.js?v=5"></script>
+<script src="vendor/maplibre-gl.js?v=6"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
