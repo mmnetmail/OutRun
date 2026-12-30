@@ -3,7 +3,7 @@ const KEY = 'outrun.trips', DRAFT = 'outrun.draft';
 const read = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
-export const readSettings = () => ({ below: 10, mirrorStops: true, saveMap: true, cars: 'normal', glass: true, ...read('outrun.settings', {}) });
+export const readSettings = () => ({ below: 10, mirrorStops: true, saveMap: true, cars: 'normal', ...read('outrun.settings', {}) });
 export const saveSettings = s => write('outrun.settings', s);
 export const listPlaces = () => read('outrun.places', []);
 export const savePlaces = all => write('outrun.places', all);

@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=30';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=30';
-import { RoadTracker } from './roads.js?v=30';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=30';
-import { Rerouter } from './reroute.js?v=30';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=30';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=30';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=30';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=31';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=31';
+import { RoadTracker } from './roads.js?v=31';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=31';
+import { Rerouter } from './reroute.js?v=31';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=31';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=31';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=31';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -43,7 +43,7 @@ const rivalColor = () => model().bike ? '#111417' : '#d8231f';
 function showModel() {
   document.documentElement.dataset.cars = settings.cars; const { files, bike } = model();
   document.documentElement.dataset.kind = bike ? 'bike' : 'car';
-  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=30`; });
+  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=31`; });
   const mine = meCar.getElement().querySelector(files ? 'img' : 'svg').cloneNode(true); $('myModel').replaceChildren(mine);   // miniatura ao lado das opções
   if (map.getLayer('redRoute')) map.setPaintProperty('redRoute', 'line-color', rivalColor());
 }
@@ -387,12 +387,10 @@ function showSettings() {
   $('below').textContent = `${below} km/h`; $('belowLess').disabled = below <= 0; $('belowMore').disabled = below >= 40;
   $('belowExample').textContent = below ? `Numa estrada de 50 anda a ${Math.max(10, 50 - below)}; numa de 90, a ${90 - below}.` : 'Anda sempre ao limite da estrada.';
   if (document.activeElement !== $('home')) $('home').value = settings.home?.name || '';
-  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap; $('glass').checked = settings.glass; for (const r of document.getElementsByName('cars')) r.checked = r.value === settings.cars;
+  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap; for (const r of document.getElementsByName('cars')) r.checked = r.value === settings.cars;
   $('mirrorExample').textContent = mirrorStops ? 'Ele só para quando tu paras, e volta a andar contigo.' : 'Ele nunca para até ao destino, mesmo que tu pares.';
 }
-function showGlass() { root.toggleAttribute('data-solid', !settings.glass); }
-showGlass();
-function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); showModel(); showGlass(); showSettings(); }
+function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); showModel(); showSettings(); }
 $('openSettings').onclick = () => { showSettings(); sayBackup(BACKUP_HINT); $('homeResults').hidden = true; sayHome(HOME_HINT); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
 // ---- Cópia de segurança ----
 const BACKUP_HINT = 'Um ficheiro com as viagens, os favoritos, a casa e as opções. Mostra a tua morada e os teus trajetos a quem o abrir.';
@@ -432,7 +430,6 @@ $('belowLess').onclick = () => changeSettings({ below: Math.max(0, settings.belo
 $('belowMore').onclick = () => changeSettings({ below: Math.min(40, settings.below + 5) });
 $('mirror').onchange = e => changeSettings({ mirrorStops: e.target.checked });
 for (const r of document.getElementsByName('cars')) r.onchange = () => changeSettings({ cars: r.value });   // escolha única: um modelo desliga os outros
-$('glass').onchange = e => changeSettings({ glass: e.target.checked });
 $('saveMap').onchange = e => { changeSettings({ saveMap: e.target.checked }); if (route) saveMap(route.grid); };
 $('clearMap').onclick = () => confirmTap($('clearMap'), 'Apagar mapas guardados', async () => { saving?.abort(); await clearMap(); $('clearMap').textContent = 'Mapas apagados'; });
 $('settingsOk').onclick = () => { if (route) { route = route.withBelow(settings.below); planTimes(); } body.dataset.screen = 'plan'; };

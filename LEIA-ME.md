@@ -30,7 +30,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 - A corrida acaba quando chegas ao pino. Se o adversário estiver a 10 segundos ou menos, espera-se por ele; se estiver mais longe, o tempo dele é calculado. Se estacionares a poucos metros do pino, conta a hora a que paraste.
 - A diferença no ecrã compara só a posição dos carros na estrada. As penalizações não se veem durante a corrida; somam-se no fim e aparecem no resultado.
 - O sinal de limite é sempre igual ao da estrada. Quando não há dado no mapa, o valor é uma estimativa pelo tipo de estrada (o VoiceOver diz «aproximado»).
-- O painel de cima é sempre 50% transparente. As janelas de baixo são só 10% transparentes; ficam opacas se desligares «Janelas transparentes» nas opções. Fica tudo opaco se o iPhone tiver ligado «Reduzir transparência» ou «Aumentar contraste».
+- O painel de cima é sempre 50% transparente. As janelas de baixo são opacas. O painel de cima também fica opaco se o iPhone tiver ligado «Reduzir transparência» ou «Aumentar contraste».
 
 ## Mapa
 
