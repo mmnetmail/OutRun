@@ -14,9 +14,11 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 - **Gravar viagem**: a gravação começa quando arrancas; no fim, **Terminar** e dar-lhe um nome.
 - **As minhas viagens**: escolher uma e carregar em **Play**. O vermelho parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
-- **Regresso**: o vermelho parte do ponto de chegada e faz a gravação ao contrário. No fim podes guardar o teu regresso real, que passa a ser usado da próxima vez.
+- **Regresso**: o vermelho parte do ponto de chegada e volta pelo caminho permitido mais perto da viagem gravada, sem contramão, com o ritmo e as paragens dela. No fim podes guardar o teu regresso real, que passa a ser usado da próxima vez.
 - No destino podes gravar a viagem de agora por cima da anterior.
 - As viagens ficam só no telemóvel. Para obter os limites de velocidade, o trajeto gravado é enviado ao Valhalla.
+
+- Durante uma corrida, tocar no carro cinzento permite trazer o vermelho para junto dele (por exemplo, numa área de serviço).
 
 ## Regras da corrida até um destino
 
@@ -24,8 +26,14 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 - Nas opções (roda dentada) escolhes quantos km/h o vermelho anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
 - Se saíres do trajeto, o teu caminho é recalculado; o vermelho mantém o dele.
-- A diferença compara o tempo que falta a cada um até ao destino.
+- A diferença no ecrã compara só a posição dos carros na estrada. As penalizações aparecem à parte e somam-se no fim.
 - Sinal de limite tracejado: não há dado no mapa, é uma estimativa pelo tipo de estrada.
+
+## Mapa
+
+- Um toque no mapa fecha o menu; manter o dedo meio segundo marca o destino.
+- O mapa do trajeto fica guardado no iPhone (opção na roda dentada). De Aveiro a Viseu são cerca de 2 MB.
+- Sol/lua em cima à direita: modo dia ou noite.
 
 ## Limitações
 
@@ -34,4 +42,4 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 ## Ficheiros
 
-`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `trips.js` viagens gravadas · `npm test` testes do motor
+`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `back.js` regresso sem contramão · `tiles.js` mapa guardado e leitura das estradas · `roads.js` reconhecimento da estrada · `camera.js` enquadramento · `trips.js` viagens gravadas · `npm test` testes do motor

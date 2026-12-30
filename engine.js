@@ -122,11 +122,11 @@ export class Race {
   // Com ghost, o vermelho repete uma viagem gravada e ignora o que o cinzento fizer.
   // mirrorStops: o vermelho para quando o cinzento para.
   constructor(route, ghost = null, mirrorStops = true) {
-    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.far = false;
+    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.penaltyFrom = 0; this.far = false; this.waiting = false;
     this.state = 'armed'; this.elapsed = 0; this.paused = false;
     this.red = { route, s: 0, v: 0, finishedAt: null };
     this.me = { route, s: 0, v: 0, p: route.pos(0), heading: route.heading(0), off: false, correction: 0 };
-    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0; this.course = null; this.opposed = 0;
+    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0; this.course = null; this.opposed = 0; this.beside = 0;
     this.lastFix = null; this.fixAge = Infinity; this.slowSince = null; this.offSince = null;
   }
   // fix: {t: segundos, p: [lat, lon], speed: m/s ou null, accuracy: m}
@@ -143,9 +143,10 @@ export class Race {
       let m = me.route.match(fix.p, 0, Math.min(150, me.route.length / 2));
       if (m.d > OFF_ROUTE) m = me.route.match(fix.p, 0, Math.min(1000, me.route.length / 2));
       this.far = m.d > OFF_ROUTE; me.p = fix.p;
+      if (!this.far) { me.s = m.s; me.p = me.route.pos(m.s); me.heading = me.route.heading(m.s); }
       if (this.far || v < START_V) return;
       this.state = 'racing'; me.s = m.s;
-      this.ghostStart = this.ghost.timeAt(m.s); this.red.s = m.s;
+      this.ghostStart = this.penaltyFrom = this.ghost.timeAt(m.s); this.red.s = m.s;
       return;
     }
     const cameBack = this.offDriven > 0;   // regressa agora de um desvio
@@ -158,13 +159,16 @@ export class Race {
     // Ao regressar de um desvio procura primeiro para a frente: na ida e volta a estrada repete-se.
     if (m.d > OFF_ROUTE && this.offDriven) { const f = me.route.match(fix.p, me.s - 60, me.s + this.offDriven * 1.5 + 500, head); if (f.d < m.d) m = f; }
     if (m.d > OFF_ROUTE) { const g = me.route.match(fix.p, 0, me.route.length, head); if (g.d <= OFF_ROUTE) m = g; }
-    if (m.d <= OFF_ROUTE + fix.accuracy / 2) {
+    // Se o mapa diz que vais há vários segundos por uma rua paralela, isso já é um desvio.
+    const beside = !this.ghost && fix.road && v > 2 && m.d <= OFF_ROUTE && me.route.match(fix.road, m.s - 80, m.s + 80).d > 25;
+    this.beside = beside ? this.beside + 1 : 0;
+    if (m.d <= OFF_ROUTE + fix.accuracy / 2 && this.beside < 6) {
       me.off = false; this.offSince = null;
       me.correction = m.s - me.s;
       if (Math.abs(me.correction) > 80) { me.s = m.s; me.correction = 0; }
     } else {
       this.offSince ??= fix.t;
-      if (fix.t - this.offSince >= 4) me.off = true;
+      if (fix.t - this.offSince >= 4 || this.beside >= 6) me.off = true;
       if (v > 2 && prev && moved > 3) me.heading = bearing(prev.p, fix.p);
       me.p = fix.p; me.correction = 0;
     }
@@ -199,7 +203,11 @@ export class Race {
   _step(h) {
     this.elapsed += h; this.fixAge += h;
     const { red, me } = this;
-    if (this.ghost) {
+    if (this.waiting) {   // ao lado do cinzento até ele voltar a andar na estrada
+      red.route = me.route; red.s = me.s; red.v = 0;
+      if (this.ghost) this.ghostStart = this.ghost.timeAt(me.s) - this.elapsed;
+      if (me.v > GO_V && !me.off && this.fixAge < 3) this.waiting = false;
+    } else if (this.ghost) {
       const s = this.ghost.sAt(this.ghostStart + this.elapsed);
       red.v = (s - red.s) / h; red.s = s;
       if (red.finishedAt == null && s >= red.route.length - ARRIVE) red.finishedAt = this.elapsed;
@@ -217,28 +225,36 @@ export class Race {
       me.p = me.route.pos(me.s); me.heading = me.route.heading(me.s);
     }
   }
+  // Traz o vermelho para junto do cinzento; a comparação recomeça daí.
+  bringRed() {
+    if (this.state !== 'racing') return;
+    this.waiting = true; this.red.finishedAt = null; this.penalty = 0;
+    this.red.route = this.me.route; this.red.s = this.me.s; this.red.v = 0;
+    if (this.ghost) { this.penaltyFrom = this.ghost.timeAt(this.me.s); this.ghostStart = this.penaltyFrom - this.elapsed; }
+  }
   setPaused(on) { if (this.state === 'racing') { this.paused = on; this.slowSince = null; } }
   // Novo caminho depois de um desvio: só muda o teu, o vermelho mantém o dele.
   reroute(route) {
     const m = route.match(this.lastFix.p);
-    Object.assign(this.me, { route, s: m.s, off: false, correction: 0 }); this.offSince = null;
+    Object.assign(this.me, { route, s: m.s, off: false, correction: 0 }); this.offSince = null; this.beside = 0;
   }
-  // Positivo = vais à frente
+  // Positivo = vais à frente. Só conta a posição na estrada, para bater certo com o mapa;
+  // as penalizações mostram-se à parte e somam-se no fim.
   gap() {
     const { red, me, ghost } = this;
     if (ghost) {   // a que horas passou aqui a viagem gravada?
       const then = ghost.timeAt(me.s);
       return {
-        seconds: then - this.ghostStart - this.elapsed + this._ghostPenalty(then) - this.penalty,
+        seconds: then - this.ghostStart - this.elapsed,
         metres: me.s - red.s,
       };
     }
     return {
-      seconds: red.route.timeLeft(red.s) - me.route.timeLeft(me.s) - this.penalty,
+      seconds: red.route.timeLeft(red.s) - me.route.timeLeft(me.s),
       metres: (red.route.length - red.s) - (me.route.length - me.s),
     };
   }
-  _ghostPenalty(t) { return Math.max(0, this.ghost.penaltyAt(t) - this.ghost.penaltyAt(this.ghostStart)); }
+  _ghostPenalty(t) { return Math.max(0, this.ghost.penaltyAt(t) - this.ghost.penaltyAt(this.penaltyFrom)); }
   timeLeft() { return this.ghost ? this.ghost.duration - this.ghost.timeAt(this.me.s) : this.me.route.base.timeLeft(this.me.s); }
   finish(arrived) {
     const r = this.red, tail = r.route.timeLeft(r.route.length - ARRIVE);
@@ -287,6 +303,18 @@ export const trackPoints = rows => rows.filter((r, i) => !i || r[1] !== rows[i -
 
 // A mesma viagem ao contrário: cada troço e cada paragem demoram o mesmo.
 export const reverseRows = rows => rows.map(([t, lat, lon]) => [Math.round((rows.at(-1)[0] - t) * 10) / 10, lat, lon]).reverse();
+
+// Encosta a gravação ao centro da estrada. snap e limits têm um valor por ponto de trackPoints(rows).
+export function snapTrack(rows, snap, limits) {
+  const out = [], lim = []; let i = -1;
+  rows.forEach((r, k) => {
+    if (!k || r[1] !== rows[k - 1][1] || r[2] !== rows[k - 1][2]) i++;
+    const p = snap?.[i] || [r[1], r[2]], last = out.at(-1);
+    if (!last || last[1] !== p[0] || last[2] !== p[1]) lim.push(limits?.[i] ?? null);
+    out.push([r[0], p[0], p[1]]);
+  });
+  return { rows: out, limits: lim };
+}
 
 // Viagem gravada, pronta a repetir. limits: por ponto, {limit, known} ou null.
 export class Ghost {

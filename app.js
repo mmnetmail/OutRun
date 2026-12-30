@@ -1,17 +1,27 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, dist } from './engine.js?v=6';
-import { search, planRoute, trackLimits } from './routing.js?v=6';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=6';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=7';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=7';
+import { RoadTracker } from './roads.js?v=7';
+import { frameBoth } from './camera.js?v=7';
+import { search, planRoute, planReturn, trackRoad } from './routing.js?v=7';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=7';
 
 const $ = id => document.getElementById(id), body = document.body;
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
+const mapStyle = () => `https://tiles.openfreemap.org/styles/${isDark() ? 'fiord' : 'liberty'}`;
+// O mapa lê primeiro o que está guardado no iPhone.
+maplibregl.addProtocol('mapa', async ({ url, type }, ctl) => {
+  const data = await load(url.replace('mapa://', 'https://'), ctl?.signal);
+  return { data: type === 'json' ? JSON.parse(new TextDecoder().decode(data)) : data };
+});
 const map = new maplibregl.Map({
-  container: 'map', style: `https://tiles.openfreemap.org/styles/${dark ? 'fiord' : 'liberty'}`,
+  transformRequest: url => ({ url: url.startsWith('https://tiles.openfreemap.org/') ? url.replace('https://', 'mapa://') : url }),
+  container: 'map', style: mapStyle(),
   center: [-8.1, 40.3], zoom: 6.3, attributionControl: { compact: true }, pitchWithRotate: false,
 });
-const lngLat = p => [p[1], p[0]];
+const lngLat = p => [p[1], p[0]], tracker = new RoadTracker();
 const settings = readSettings();
 let here = null, from = null, to = null, route = null, planId = 0;
-let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown = null, sim = null, rate = 1, view = 'me', watchId = null, wake = null, rerouting = 0, lastFrame = 0, endArmed = 0, camera = null;
+let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown = null, sim = null, rate = 1, watchId = null, wake = null, rerouting = 0, lastFrame = 0, endArmed = 0, camera = null;
 
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
@@ -31,24 +41,88 @@ const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math
 const metres = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 
 // ---- Mapa ----
-const styleReady = new Promise(ok => map.once('load', ok));
-styleReady.then(() => {
-  document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-  const line = (id, color, width, opacity = 1) => {
-    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+const lines = {};   // o que está desenhado, para repor quando o mapa muda de dia para noite
+map.once('load', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+map.on('style.load', () => {
+  // No mapa escuro as estradas quase não se distinguem do fundo: cores claras, por importância.
+  if (isDark()) for (const l of map.getStyle().layers) {
+    if (l['source-layer'] === 'transportation' && l.type === 'line') {
+      const color = { highway_minor: '#8e99b3', highway_major_casing: '#2b3245', highway_major_inner: '#c3cad9', highway_major_subtle: '#aab3c6', highway_motorway_casing: '#2b3245', highway_motorway_inner: '#e0b36a', highway_motorway_subtle: '#e0b36a', tunnel_motorway_inner: '#a98a58' }[l.id];
+      if (color) { map.setPaintProperty(l.id, 'line-color', color); map.setPaintProperty(l.id, 'line-opacity', 1); }
+    } else if (l.id === 'highway_name_other') { map.setPaintProperty(l.id, 'text-color', '#ffffff'); map.setPaintProperty(l.id, 'text-halo-color', '#2b3245'); }
+  }
+  for (const [id, color, width, opacity] of [['redRoute', '#d8231f', 6, 0.5], ['route', '#2f7de1', 7, 0.75]]) {
+    map.addSource(id, { type: 'geojson', data: lineData(lines[id]) });
     map.addLayer({ id, type: 'line', source: id, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacity } });
-  };
-  line('redRoute', '#d8231f', 6, 0.5); line('route', '#2f7de1', 7, 0.75);
+  }
 });
-async function draw(id, r) {
-  await styleReady;
-  map.getSource(id).setData(r ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.grid.map(lngLat) } } : { type: 'FeatureCollection', features: [] });
+const lineData = r => r ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.grid.map(lngLat) } } : { type: 'FeatureCollection', features: [] };
+function draw(id, r) { lines[id] = r; map.getSource(id)?.setData(lineData(r)); }
+
+// ---- Dia e noite ----
+function showTheme() { $('theme').setAttribute('aria-label', isDark() ? 'Mudar para o modo dia' : 'Mudar para o modo noite'); }
+function setTheme(theme) {
+  if (theme === root.dataset.theme) return;
+  root.dataset.theme = theme; showTheme(); map.setStyle(mapStyle(), { diff: false });
 }
+$('theme').onclick = () => { const next = isDark() ? 'light' : 'dark'; setTheme(next); settings.theme = next; saveSettings(settings); };
+// Enquanto não escolheres, segue o modo do iPhone.
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { if (!settings.theme) setTheme(e.matches ? 'dark' : 'light'); });
+showTheme();
 function fit(points, padding, duration = 600) {
   const b = new maplibregl.LngLatBounds(); points.forEach(p => b.extend(lngLat(p)));
   map.fitBounds(b, { padding, duration, maxZoom: 17, bearing: 0 });
 }
-map.on('click', e => { if (body.dataset.screen === 'plan') { $('results').hidden = true; setPlace('to', { name: 'Ponto no mapa', p: [e.lngLat.lat, e.lngLat.lng] }); } });
+// Um toque fecha o menu aberto; manter o dedo meio segundo marca o destino.
+const HOLD = 500;
+let press = null, held = false;
+const closeMenu = on => { body.classList.toggle('menu-closed', on); if (on) document.activeElement?.blur?.(); };
+new MutationObserver(() => closeMenu(false)).observe(body, { attributes: true, attributeFilter: ['data-screen'] });
+$('menu').onclick = () => closeMenu(false);
+const release = () => { clearTimeout(press?.timer); press = null; };
+function pressStart(e) {
+  release(); held = false;
+  if (body.dataset.screen !== 'plan' || e.originalEvent.touches?.length > 1 || e.originalEvent.button) return;
+  const p = [e.lngLat.lat, e.lngLat.lng];
+  press = { at: e.point, timer: setTimeout(() => {
+    press = null; held = true; if (body.dataset.screen !== 'plan') return;
+    $('results').hidden = true; closeMenu(false); setPlace('to', { name: 'Ponto no mapa', p });
+  }, HOLD) };
+}
+map.on('touchstart', pressStart); map.on('mousedown', pressStart);
+for (const type of ['touchmove', 'mousemove']) map.on(type, e => { if (press && Math.hypot(e.point.x - press.at.x, e.point.y - press.at.y) > 10) release(); });
+for (const type of ['touchend', 'touchcancel', 'mouseup', 'dragstart', 'zoomstart']) map.on(type, release);
+map.on('click', () => { if (!held && body.dataset.screen !== 'race') closeMenu(true); });
+map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
+
+// Estrada em que vais, lida do mapa com o detalhe máximo, esteja o ecrã afastado ou não.
+let lastRoad = null;
+function onRoad(p, heading, accuracy) {
+  if (lastRoad?.from === p) return lastRoad;   // cada leitura do GPS conta uma só vez
+  return lastRoad = { ...findRoad(p, heading, accuracy), from: p };
+}
+function findRoad(p, heading, accuracy) {
+  const roads = roadsNear(p);
+  if (!roads) { tracker.reset(); return { p, heading, road: false }; }
+  return tracker.step(p, roads, { heading, accuracy });
+}
+// Posição livre (a gravar ou fora do trajeto): encostada à estrada e suavizada entre leituras.
+const free = { raw: null, target: null, shown: null, heading: null, trail: [] };
+function freePosition(fix, course, v, dt) {
+  const { p } = fix, heading = fix.heading ?? course;
+  if (p !== free.raw) {
+    const road = onRoad(p, v > 2 ? heading : null, fix.accuracy); free.raw = p; free.target = road.p; free.aim = road.heading ?? free.heading ?? heading ?? 0;
+    if (v > 2) free.trail.push(road.p);
+  }
+  free.heading = free.heading == null ? free.aim : free.heading + (((free.aim - free.heading + 540) % 360) - 180) * (1 - Math.exp(-dt * 4));
+  const k = free.shown && dist(free.shown, free.target) < 200 ? 1 - Math.exp(-dt * 2.5) : 1, a = free.shown || free.target;
+  return free.shown = [a[0] + (free.target[0] - a[0]) * k, a[1] + (free.target[1] - a[1]) * k];
+}
+// Quando os carros se tocam no ecrã, o vermelho fica transparente e o cinzento passa por cima.
+function overlap() {
+  const a = map.project(redCar.getLngLat()), b = map.project(meCar.getLngLat());
+  redCar.getElement().classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < 44);
+}
 
 // ---- Escolha do trajeto ----
 const locate = () => new Promise((ok, no) => navigator.geolocation
@@ -70,7 +144,7 @@ $('whereAmI').onclick = async () => {
     const p = await locate(); if (!planning()) return;
     hereDot.setLngLat(lngLat(p)).addTo(map); b.classList.add('on');
     // A folha tapa a parte de baixo: a posição fica no meio do mapa que se vê.
-    const top = document.querySelector(`#${body.dataset.screen}`).getBoundingClientRect().top;
+    const top = body.classList.contains('menu-closed') ? innerHeight : document.querySelector(`#${body.dataset.screen}`).getBoundingClientRect().top;
     const middle = innerWidth > innerHeight ? innerHeight / 2 : Math.max(90, top / 2);
     map.easeTo({ center: lngLat(p), zoom: 16, bearing: 0, offset: [0, middle - innerHeight / 2], duration: 700 });
     hereWatch ??= navigator.geolocation.watchPosition(g => {
@@ -85,6 +159,18 @@ function setPlace(which, place) {
   $(which).value = place.name; $(which).blur();
   if (which === 'to') { to = place.p; destPin.setLngLat(lngLat(to)).addTo(map); } else from = place.p;
   plan();
+}
+// ---- Mapa do trajeto guardado no iPhone ----
+let saving = null;
+async function saveMap(points) {
+  saving?.abort(); const ctl = saving = new AbortController();
+  const say = text => { if (saving === ctl) document.querySelectorAll('.map-save').forEach(e => { e.textContent = text; e.hidden = !text; }); };
+  if (!settings.saveMap) { say(''); return; }
+  say('A guardar o mapa do trajeto…');
+  try {
+    const r = await download(points, (n, all) => say(`A guardar o mapa do trajeto: ${Math.round(100 * n / all)}%`), ctl.signal);
+    say(r.full ? 'Sem espaço para guardar o mapa todo. Apaga mapas antigos nas opções.' : r.failed ? 'O mapa ficou incompleto. O resto descarrega-se pelo caminho.' : 'Mapa do trajeto guardado no iPhone.');
+  } catch { say('Não consegui guardar o mapa. Descarrega-se pelo caminho.'); }
 }
 function planTimes() {
   $('eta').textContent = mins(route.base.duration);
@@ -104,7 +190,7 @@ async function plan() {
     if (id !== planId) return;
     route = r.withBelow(settings.below); planTimes(); $('km').textContent = `${metres(r.length)}, sem trânsito nem semáforos`;
     $('hint').hidden = true; $('summary').hidden = false;
-    draw('route', r); fit(r.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
+    saveMap(r.grid); draw('route', r); fit(r.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
   } catch (err) { console.error(err); if (id === planId) $('hint').textContent = 'Não consegui calcular o trajeto. Verifica a internet ou escolhe outro ponto.'; }
 }
 for (const which of ['from', 'to']) {
@@ -122,7 +208,7 @@ for (const which of ['from', 'to']) {
         return li;
       }));
       $('results').hidden = !found.length; $('hint').hidden = found.length > 0;
-      if (!found.length) $('hint').textContent = 'Não encontrei esse sítio. Tenta outro nome ou toca no mapa.';
+      if (!found.length) $('hint').textContent = 'Não encontrei esse sítio. Tenta outro nome ou mantém o dedo no mapa.';
     } catch { if (n === seq) { $('hint').hidden = false; $('hint').textContent = 'A pesquisa falhou. Verifica a internet.'; } }
   };
   $(which).addEventListener('input', () => {
@@ -140,14 +226,16 @@ function showSettings() {
   const { below, mirrorStops } = settings;
   $('below').textContent = `${below} km/h`; $('belowLess').disabled = below <= 0; $('belowMore').disabled = below >= 40;
   $('belowExample').textContent = below ? `Numa estrada de 50 anda a ${Math.max(10, 50 - below)}; numa de 90, a ${90 - below}.` : 'Anda sempre ao limite da estrada.';
-  $('mirror').checked = mirrorStops;
+  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap;
   $('mirrorExample').textContent = mirrorStops ? 'O vermelho só para quando tu paras, e volta a andar contigo.' : 'O vermelho nunca para até ao destino, mesmo que tu pares.';
 }
 function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); showSettings(); }
-$('openSettings').onclick = () => { showSettings(); $('results').hidden = true; body.dataset.screen = 'settings'; };
+$('openSettings').onclick = () => { showSettings(); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
 $('belowLess').onclick = () => changeSettings({ below: Math.max(0, settings.below - 5) });
 $('belowMore').onclick = () => changeSettings({ below: Math.min(40, settings.below + 5) });
 $('mirror').onchange = e => changeSettings({ mirrorStops: e.target.checked });
+$('saveMap').onchange = e => { changeSettings({ saveMap: e.target.checked }); if (route) saveMap(route.grid); };
+$('clearMap').onclick = () => confirmTap($('clearMap'), 'Apagar mapas guardados', async () => { saving?.abort(); await clearMap(); $('clearMap').textContent = 'Mapas apagados'; });
 $('settingsOk').onclick = () => { if (route) { route = route.withBelow(settings.below); planTimes(); } body.dataset.screen = 'plan'; };
 
 // ---- Corrida ----
@@ -159,23 +247,30 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // mode: 'limits' (respeita os limites), 'ghost' (repete uma viagem gravada) ou 'rec' (só grava)
 function start(mode, simulated) {
   if (mode === 'limits' && !route) return;
-  hideHere();
+  hideHere(); free.raw = free.target = free.shown = free.heading = pads = null; free.trail = []; tracker.reset(); redCar.getElement().classList.remove('under');
   race = mode === 'rec' ? null : mode === 'ghost' ? new Race(ghost.route, ghost) : new Race(route, null, settings.mirrorStops);
   rec = simulated || mode === 'limits' ? null : new Recorder(); recShown = null; lastDraft = 0;
   sim = simulated ? new SimDriver(race.me.route) : null; body.dataset.mode = mode;
   rate = 1; $('simRate').textContent = '1×'; $('simStop').textContent = 'Parar o cinzento'; $('pause').textContent = 'Pausa';
   body.classList.toggle('simulated', simulated); body.dataset.screen = 'race';
-  view = 'me'; $('view').textContent = 'Ver os dois'; camera = null; endArmed = 0; rerouting = 0;
+  camera = null; endArmed = 0; rerouting = 0;
   if (race) { redCar.setLngLat(lngLat(race.red.route.pos(0))).addTo(map); meCar.setLngLat(lngLat(race.me.p)).addTo(map); }
   else { draw('route', null); destPin.remove(); }
   keepAwake(); lastFrame = performance.now(); requestAnimationFrame(frame);
   if (!simulated) watchId = navigator.geolocation.watchPosition(
-    g => { here = [g.coords.latitude, g.coords.longitude]; const f = { t: g.timestamp / 1000, p: here, speed: g.coords.speed, accuracy: g.coords.accuracy }; rec?.add(f); race?.onFix(f); },
+    g => { here = [g.coords.latitude, g.coords.longitude]; const f = { t: g.timestamp / 1000, p: here, speed: g.coords.speed, accuracy: g.coords.accuracy, heading: g.coords.heading >= 0 && g.coords.speed > 1 ? g.coords.heading : null };
+      if (body.dataset.mode === 'limits' && f.speed > 2 && f.heading != null && f.accuracy <= 20) { const m = onRoad(f.p, f.heading, f.accuracy); f.road = m.road ? m.p : null; }
+      rec?.add(f); race?.onFix(f); },
     e => { if (e.code === 1) { finish(false); notice('Sem autorização para usar a localização', 6000); } },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
+// Tocar no carro cinzento: perguntar se o vermelho vem para junto dele.
+meCar.getElement().addEventListener('click', e => { e.stopPropagation(); if (race?.state === 'racing' && !race.waiting) $('bring').hidden = false; });
+$('bringNo').onclick = () => { $('bring').hidden = true; };
+$('bringYes').onclick = () => { $('bring').hidden = true; if (race?.state !== 'racing') return; race.bringRed(); draw('redRoute', null); hud(); };
 function status() {
   if (!race) return rec.state === 'recording' ? '' : rec.last ? 'Pronto. A gravação começa quando arrancares.' : 'À procura do GPS…';
+  if (race.waiting) return 'O vermelho está à tua espera';
   if (race.far) return dir === 'back' ? 'Vai até ao ponto de chegada para começar o regresso' : 'Vai até ao início da viagem gravada para começar';
   if (race.ghost && race.me.off) return 'Fora do trajeto gravado. O vermelho continua.';
   if (race.paused) return 'Em pausa';
@@ -195,28 +290,31 @@ function hud() {
   const d = Math.abs(g.metres);
   if (!even && d >= 10) $('gapText').textContent += Math.sign(g.metres) === Math.sign(g.seconds) ? `, ${metres(d)}` : '';
   const l = me.route.limitAt(me.s); $('limit').textContent = l.limit ?? ''; $('limit').className = l.limit == null ? 'none' : l.known ? '' : 'guess';
-  if (race.ghost && me.off) { $('hud').className = 'panel'; $('gapTime').textContent = '–'; $('gapText').textContent = 'Diferença em espera'; }
+  if (race.ghost && me.off && !race.waiting) { $('hud').className = 'panel'; $('gapTime').textContent = '–'; $('gapText').textContent = 'Diferença em espera'; }
   $('mySpeed').textContent = Math.round(me.v * 3.6); $('redSpeed').textContent = Math.round(red.finishedAt == null ? red.v * 3.6 : 0); $('myEta').textContent = mins(race.timeLeft()); $('penalty').textContent = race.penalty < 60 ? `${Math.round(race.penalty)} s` : clock(race.penalty);
   const total = red.route.length, pct = left => `${Math.min(100, Math.max(0, 100 * (1 - left / total)))}%`;
   $('dotRed').style.left = pct(total - red.s); $('dotMe').style.left = pct(me.route.length - me.s);
   showStatus();
 }
 function showStatus() { const st = status(); if (st !== shownStatus) { shownStatus = st; notice(st); } }
+// Área do mapa que os painéis não tapam, com folga para os carros caberem inteiros.
+let pads = null;
+function measure() {
+  const top = $(race ? 'hud' : 'rec').getBoundingClientRect(), low = $('controls').getBoundingClientRect(), side = innerWidth > innerHeight;
+  pads = { top: side ? 40 : top.bottom + 34, bottom: innerHeight - low.top + 34, left: side ? top.right + 34 : 40, right: 40 };
+}
+// O mapa segue a direção do cinzento e afasta-se o necessário para o vermelho nunca sair do ecrã.
 function moveCamera(dt) {
-  if (view === 'both') {
-    if (performance.now() - (moveCamera.last || 0) > 1500) {
-      moveCamera.last = performance.now();
-      fit([race.me.p, race.red.route.pos(race.red.s)], { top: 230, bottom: 160, left: 60, right: 60 }, 1200);
-    }
-    return;
-  }
-  const onRed = view === 'red', p = onRed ? race.red.route.pos(race.red.s) : race ? race.me.p : recShown;
-  const h = onRed ? race.red.route.heading(race.red.s) : race ? race.me.heading : rec.heading, v = onRed ? race.red.v : race ? race.me.v : rec.v;
-  const zoom = 17.4 - Math.min(2, v * 3.6 / 60);
-  if (!camera) camera = { h, zoom };
-  const k = 1 - Math.exp(-dt * 3);
-  camera.h += (((h - camera.h + 540) % 360) - 180) * k; camera.zoom += (zoom - camera.zoom) * k * 0.4;
-  map.jumpTo({ center: lngLat(p), bearing: camera.h, zoom: camera.zoom, padding: { top: innerHeight * 0.3, bottom: 0, left: 0, right: 0 } });
+  if (!pads) measure();
+  const me = race ? meShown : recShown, red = race ? redShown : me;
+  const h = race && !race.me.off ? race.me.heading : free.heading ?? rec?.heading ?? race.me.heading, v = race ? race.me.v : rec.v;
+  const near = 17.4 - Math.min(2, v * 3.6 / 60), area = { width: innerWidth - pads.left - pads.right, height: innerHeight - pads.top - pads.bottom };
+  camera ??= { h, zoom: 99 };
+  camera.h += (((h - camera.h + 540) % 360) - 180) * (1 - Math.exp(-dt * 3));
+  const fitZoom = frameBoth(me, red, camera.h, area, 17.4).zoom, { zoom, center } = frameBoth(me, red, camera.h, area, near);
+  // Aproxima devagar; afasta logo que seja preciso.
+  camera.zoom = Math.min(fitZoom, camera.zoom + (zoom - camera.zoom) * (camera.zoom === 99 ? 1 : 1 - Math.exp(-dt * 1.2)));
+  map.jumpTo({ center: lngLat(center), bearing: camera.h, zoom: camera.zoom, padding: pads });
 }
 async function reroute() {
   if (race.ghost || rerouting || !race.me.off || Date.now() < (reroute.next || 0)) return;
@@ -227,18 +325,17 @@ async function reroute() {
   } catch (err) { console.warn('desvio', err.message); }
   rerouting = 0;
 }
-let lastHud = 0, lastDraft = 0;
+let lastHud = 0, lastDraft = 0, meShown = null, redShown = null;
 function recordFrame(now, real) {
   if (rec.last) {
-    const p = rec.last.p, k = recShown ? 1 - Math.exp(-real * 2.5) : 1;
-    recShown ??= p; recShown = [recShown[0] + (p[0] - recShown[0]) * k, recShown[1] + (p[1] - recShown[1]) * k];
-    meCar.setLngLat(lngLat(recShown)).setRotation(rec.heading).addTo(map); moveCamera(real);
+    recShown = freePosition(rec.last, rec.heading, rec.v, real);
+    meCar.setLngLat(lngLat(recShown)).setRotation(free.heading).addTo(map); moveCamera(real);
   }
   if (now - lastHud > 250) {
-    lastHud = now; showStatus();
+    lastHud = now; showStatus(); measure();
     $('recTime').textContent = clock(rec.elapsed); $('recSpeed').textContent = Math.round(rec.v * 3.6); $('recDist').textContent = metres(rec.length);
   }
-  if (now - lastDraft > 10000 && rec.rows.length > 1) { lastDraft = now; saveDraft(rec.rows); draw('route', { grid: trackPoints(rec.rows) }); }
+  if (now - lastDraft > 10000 && rec.rows.length > 1) { lastDraft = now; saveDraft(rec.rows); if (free.trail.length > 1) draw('route', { grid: free.trail }); }
 }
 function frame(now) {
   if (body.dataset.screen !== 'race') return;
@@ -250,15 +347,19 @@ function frame(now) {
   } else race.tick(real);
   if (race.state === 'done') { showResult(); return; }
   reroute();
-  redCar.setLngLat(lngLat(race.red.route.pos(race.red.s))).setRotation(race.red.route.heading(race.red.s));
-  meCar.setLngLat(lngLat(race.me.p)).setRotation(race.me.heading);
-  moveCamera(real);
-  if (now - lastHud > 250) { lastHud = now; hud(); }
+  const loose = race.me.off || race.far;
+  meShown = loose ? freePosition(race.lastFix, race.me.heading, race.me.v, real) : race.me.p;
+  if (!loose) free.shown = free.heading = null;
+  meCar.setLngLat(lngLat(meShown)).setRotation(loose ? free.heading : race.me.heading);
+  redShown = race.waiting ? meShown : race.red.route.pos(race.red.s);
+  redCar.setLngLat(lngLat(redShown)).setRotation(race.waiting ? meCar.getRotation() : race.red.route.heading(race.red.s));
+  moveCamera(real); overlap();
+  if (now - lastHud > 250) { lastHud = now; hud(); measure(); }
   requestAnimationFrame(frame);
 }
 function stopAll() {
   if (watchId != null) navigator.geolocation.clearWatch(watchId);
-  watchId = null; wake?.release().catch(() => {}); wake = null; shownStatus = ''; notice('');
+  $('bring').hidden = true; watchId = null; wake?.release().catch(() => {}); wake = null; shownStatus = ''; notice('');
 }
 function finish(arrived) {
   if (!race) { stopRecording(); return; }
@@ -300,19 +401,36 @@ const isGood = rows => { try { return rows.length > 2 && new Ghost(rows).route.l
 // O regresso gravado, quando existe, fica em trip.back com os seus próprios limites.
 async function addLimits(id, back) {
   const part = t => back ? t?.back : t, before = part(listTrips().find(t => t.id === id));
-  if (!before || before.limits) return;
+  if (!before || (before.limits && before.snap)) return;
   try {
-    const limits = (await trackLimits(trackPoints(before.rows))).map(l => l && [l.limit, +l.known]);
+    const road = await trackRoad(trackPoints(before.rows)), limits = road.limits.map(l => l && [l.limit, +l.known]);
+    const snap = road.snap.map(p => p && p.map(x => Math.round(x * 1e6) / 1e6));
     const stored = listTrips().find(t => t.id === id), target = part(stored);
     if (!target || target.date !== before.date) return;
-    target.limits = limits; saveTrip(stored);
-    if (trip?.id === id && !race) { trip = stored; ghost = makeGhost(trip, dir); }
+    target.limits = limits; target.snap = snap; saveTrip(stored);
+    if (trip?.id === id && !race) { trip = stored; ghost = makeGhost(trip, dir); if (body.dataset.screen === 'trip') draw('route', ghost.route); }
   } catch (err) { console.warn('limites da viagem', err.message); }
 }
+const legalBack = t => t.legal?.date === t.date ? t.legal : null;
+let backJob = null;
+async function planBack(id) {
+  const busy = on => { $('tripPlay').disabled = $('tripSim').disabled = on; };
+  busy(true); $('tripHint').textContent = 'A calcular o regresso mais perto da viagem original…';
+  if (backJob === id) return;
+  backJob = id;
+  let failed = false;
+  try {
+    const t = trip, { rows, limits } = await planReturn(makeGhost(t, 'back')), stored = listTrips().find(x => x.id === id);
+    if (stored && stored.date === t.date && !stored.back) { stored.legal = { rows, limits, date: t.date }; saveTrip(stored); if (trip?.id === id) trip = stored; }
+  } catch (err) { console.warn('regresso', err.message); failed = true; }
+  backJob = null;
+  if (trip?.id === id && dir === 'back' && body.dataset.screen === 'trip' && !race) setDir('back', failed);
+}
 function makeGhost(t, dir) {
-  const own = dir === 'back' && t.back, flip = dir === 'back' && !own, from = own || t;
-  const limits = from.limits?.map(l => l && { limit: l[0], known: !!l[1] });
-  return new Ghost(flip ? reverseRows(from.rows) : from.rows, flip ? limits?.reverse() : limits);
+  // Regresso: o que gravaste, senão um caminho legal calculado, senão (sem rede) a ida invertida.
+  const own = dir === 'back' && (t.back || legalBack(t)), flip = dir === 'back' && !own, from = own || t;
+  const { rows, limits } = snapTrack(from.rows, from.snap, from.limits?.map(l => l && { limit: l[0], known: !!l[1] }));
+  return new Ghost(flip ? reverseRows(rows) : rows, flip ? limits.reverse() : limits);
 }
 
 function openTrips() {
@@ -338,14 +456,16 @@ function openTrip(id, wanted = null) {
     if (dist(p, route.pos(route.length)) < 300 && dist(p, route.pos(0)) > 300) setDir('back');
   }, () => {});
 }
-function setDir(d) {
-  dir = d; dirSeq++; ghost = makeGhost(trip, dir); const { route } = ghost;
+function setDir(d, failed = false) {
+  dir = d; dirSeq++; $('tripPlay').disabled = $('tripSim').disabled = false; ghost = makeGhost(trip, dir); const { route } = ghost;
   $('dirGo').setAttribute('aria-pressed', d === 'go'); $('dirBack').setAttribute('aria-pressed', d === 'back');
   $('tripTime').textContent = mins(ghost.duration); $('tripInfo').textContent = metres(route.length);
   $('tripHint').textContent = d === 'go' ? 'Os carros partem quando arrancares. O vermelho repete esta viagem tal como foi gravada.'
     : trip.back ? 'Começa no ponto de chegada. O vermelho repete o último regresso que gravaste.'
-    : 'Começa no ponto de chegada. O vermelho faz a viagem gravada ao contrário.';
-  draw('route', route); destPin.setLngLat(lngLat(route.pos(route.length))).addTo(map);
+    : legalBack(trip) ? 'Começa no ponto de chegada. O vermelho volta pelo caminho permitido mais perto da viagem original, ao mesmo ritmo.'
+    : 'Sem rede para calcular o regresso: o vermelho faz a viagem gravada ao contrário, mesmo em sentidos proibidos.';
+  if (d === 'back' && !trip.back && !legalBack(trip) && !failed) planBack(trip.id);
+  saveMap(route.grid); draw('route', route); destPin.setLngLat(lngLat(route.pos(route.length))).addTo(map);
   fit(route.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('trip').offsetHeight + 40, innerHeight * 0.65) });
 }
 function stopRecording() {
@@ -402,11 +522,6 @@ $('overwrite').onclick = () => {
 };
 const draft = readDraft();
 if (draft && isGood(draft)) { askName(draft); notice('Tinhas uma gravação por guardar', 5000); } else clearDraft();
-$('view').onclick = () => {
-  view = { me: 'both', both: 'red', red: 'me' }[view]; camera = null; moveCamera.last = 0; map.stop();
-  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  $('view').textContent = { me: 'Ver os dois', both: 'Ver o vermelho', red: 'Ver o meu' }[view];
-};
 $('simRate').onclick = () => { rate = { 1: 5, 5: 20, 20: 1 }[rate]; $('simRate').textContent = rate + '×'; };
 $('simStop').onclick = () => { sim.manualStop = !sim.manualStop; $('simStop').textContent = sim.manualStop ? 'Arrancar' : 'Parar o cinzento'; };
 $('pause').onclick = () => { race.setPaused(!race.paused); $('pause').textContent = race.paused ? 'Continuar' : 'Pausa'; };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Route, Race, SimDriver, Recorder, Ghost, reverseRows, dist } from '../engine.js';
+import { Route, Race, SimDriver, Recorder, Ghost, reverseRows, snapTrack, dist } from '../engine.js';
 
 const seeded = (a = 7) => () => ((a = (a * 16807) % 2147483647) / 2147483647);
 const line = (km, limit = 50) => {   // para norte, com uma curva a meio
@@ -169,5 +169,47 @@ test('numa inversão de marcha não se perde, mesmo com o GPS desviado', () => {
       if (t > 3 && s < r.length - 60) worst = Math.max(worst, Math.abs(race.me.s + race.me.correction - s)); race.tick(1);
     }
     assert.ok(race.result?.arrived, `desvio ${off}, ${v} m/s`); assert.ok(worst < 60, `erro ${worst} com desvio ${off}, ${v} m/s`);
+  }
+});
+
+test('quem vai à frente na estrada aparece à frente, com ou sem penalização', () => {
+  const r = line(4), g = new Ghost(record(r, () => 12).result(), null);
+  for (const race of [new Race(r), new Race(g.route, g)]) {
+    let s = 0, seen = 0;
+    for (let t = 0; t < 200 && race.state !== 'done'; t++) {
+      const v = t < 40 ? 30 : t < 70 ? 0 : t < 100 ? 5 : 25; s = Math.min(race.me.route.length, s + v);   // acelera, para e recupera
+      race.onFix({ t, p: race.me.route.pos(s), speed: v, accuracy: 5 }); race.tick(1);
+      const lead = race.me.s - race.red.s; if (race.state !== 'racing' || Math.abs(lead) < 5) continue;
+      seen++; assert.equal(Math.sign(race.gap().seconds), Math.sign(lead), `t=${t} avanço ${lead} m, ${race.gap().seconds} s`);
+    }
+    assert.ok(seen > 30);
+  }
+});
+test('encostar à estrada mantém os tempos, as paragens e os limites certos', () => {
+  const rows = [[0, 40, -8], [5, 40.001, -8], [30, 40.001, -8], [40, 40.002, -8], [50, 40.003, -8]];
+  const snap = [[40, -8.0001], [40.001, -8.0001], [40.001, -8.0001], null], lim = [30, 50, 50, 90].map(limit => ({ limit, known: true }));
+  const out = snapTrack(rows, snap, lim);
+  assert.deepEqual(out.rows.map(r => r[0]), [0, 5, 30, 40, 50]); assert.deepEqual(out.limits.map(l => l.limit), [30, 50, 90]);
+  assert.equal(new Ghost(out.rows, out.limits).route.points.length, out.limits.length);
+});
+
+test('ir por uma rua paralela conta como desvio, mas um erro passageiro não', () => {
+  const run = n => { const r = line(4), race = new Race(r); for (let t = 0; t < 60; t++) { const p = r.pos(12 * (t + 1)), q = [p[0], p[1] + 0.0004]; const side = t >= 30 && t < 30 + n; race.onFix({ t, p: side ? q : p, road: side ? q : p, speed: 12, accuracy: 5 }); race.tick(1); if (race.me.off) return true; } return false; };
+  assert.equal(run(3), false); assert.equal(run(15), true);
+});
+
+test('trazer o vermelho: espera ao meu lado na área de serviço e parte comigo', () => {
+  const r = line(6), g = new Ghost(record(r, () => 12).result());
+  for (const race of [new Race(r, null, false), new Race(g.route, g)]) {
+    const route = race.me.route; let s = 0, t = 0;
+    const go = (n, v, side = 0) => { for (let i = 0; i < n && race.state !== 'done'; i++, t++) { s = Math.min(route.length, s + v); const p = route.pos(s); race.onFix({ t, p: [p[0], p[1] + side], speed: v || (side ? 0 : v), accuracy: 5 }); race.tick(1); } };
+    go(60, 12); go(12, 4, 0.0012); go(120, 0, 0.0012);         // sai para a área de serviço e para
+    assert.equal(race.me.off, true); assert.ok(race.red.s > race.me.s + 500);
+    race.bringRed(); go(200, 0, 0.0012);
+    assert.equal(race.waiting, true); assert.ok(Math.abs(race.red.s - race.me.s) < 1); assert.ok(Math.abs(race.gap().seconds) < 0.5);
+    go(5, 5, 0.0012); assert.equal(race.waiting, true);        // ainda dentro da área de serviço
+    go(20, 12); assert.equal(race.waiting, false); assert.ok(race.red.s > 700); assert.ok(Math.abs(race.gap().seconds) < 12, String(race.gap().seconds));
+    go(900, 12); assert.ok(race.result.arrived);
+    assert.ok(Math.abs(race.result.mine - race.result.red) < 60, `${race.result.mine} ${race.result.red}`);
   }
 });
