@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="8">
+<meta name="version" content="9">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script>
@@ -15,8 +15,8 @@
   (() => { let t; try { t = JSON.parse(localStorage.getItem('outrun.settings'))?.theme; } catch {}
     document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
 </script>
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=8">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=9">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -75,6 +75,7 @@
   <label class="option"><span>Parar quando eu paro</span><input type="checkbox" role="switch" id="mirror"></label>
   <p id="mirrorExample" class="soft"></p>
   <p class="soft">Nas viagens gravadas estas opções não contam: o vermelho repete sempre a gravação.</p>
+  <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=9" alt=""><img src="alfa147-red.webp?v=9" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
   <label class="option"><span>Guardar o mapa do trajeto</span><input type="checkbox" role="switch" id="saveMap"></label>
   <p class="soft">Descarrega o mapa ao longo do caminho quando escolhes um destino ou uma viagem. Funciona sem rede e gasta poucos megabytes.</p>
   <button id="clearMap">Apagar mapas guardados</button>
@@ -118,7 +119,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=8"></script>
-<script type="module" src="app.js?v=8"></script>
+<script src="vendor/maplibre-gl.js?v=9"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

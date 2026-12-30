@@ -1,5 +1,5 @@
 // Regresso legal: o caminho permitido mais perto da viagem gravada, com os tempos dela.
-import { Route } from './engine.js?v=8';
+import { Route } from './engine.js?v=9';
 const NEAR = 45;   // metros: a faixa contrária de uma via rápida ainda conta como a mesma estrada
 
 // Troços de orig que ficam longe de cand: [{from, to}] em metros, e a parte coberta (0 a 1)

@@ -1,9 +1,9 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=8';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=8';
-import { RoadTracker } from './roads.js?v=8';
-import { frameBoth } from './camera.js?v=8';
-import { search, planRoute, planReturn, trackRoad } from './routing.js?v=8';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=8';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=9';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=9';
+import { RoadTracker } from './roads.js?v=9';
+import { frameBoth } from './camera.js?v=9';
+import { search, planRoute, planReturn, trackRoad } from './routing.js?v=9';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=9';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -20,13 +20,14 @@ const map = new maplibregl.Map({
 });
 const lngLat = p => [p[1], p[0]], tracker = new RoadTracker();
 const settings = readSettings();
+document.documentElement.dataset.cars = settings.cars;   // carros normais ou Alfa Romeo 147
 let here = null, from = null, to = null, route = null, planId = 0;
 let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown = null, sim = null, rate = 1, watchId = null, wake = null, rerouting = 0, lastFrame = 0, endArmed = 0, camera = null;
 
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg>`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=9" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -232,14 +233,15 @@ function showSettings() {
   const { below, mirrorStops } = settings;
   $('below').textContent = `${below} km/h`; $('belowLess').disabled = below <= 0; $('belowMore').disabled = below >= 40;
   $('belowExample').textContent = below ? `Numa estrada de 50 anda a ${Math.max(10, 50 - below)}; numa de 90, a ${90 - below}.` : 'Anda sempre ao limite da estrada.';
-  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap;
+  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap; $('alfa').checked = settings.cars === 'alfa';
   $('mirrorExample').textContent = mirrorStops ? 'O vermelho só para quando tu paras, e volta a andar contigo.' : 'O vermelho nunca para até ao destino, mesmo que tu pares.';
 }
-function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); showSettings(); }
+function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); document.documentElement.dataset.cars = settings.cars; showSettings(); }
 $('openSettings').onclick = () => { showSettings(); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
 $('belowLess').onclick = () => changeSettings({ below: Math.max(0, settings.below - 5) });
 $('belowMore').onclick = () => changeSettings({ below: Math.min(40, settings.below + 5) });
 $('mirror').onchange = e => changeSettings({ mirrorStops: e.target.checked });
+$('alfa').onchange = e => changeSettings({ cars: e.target.checked ? 'alfa' : 'normal' });
 $('saveMap').onchange = e => { changeSettings({ saveMap: e.target.checked }); if (route) saveMap(route.grid); };
 $('clearMap').onclick = () => confirmTap($('clearMap'), 'Apagar mapas guardados', async () => { saving?.abort(); await clearMap(); $('clearMap').textContent = 'Mapas apagados'; });
 $('settingsOk').onclick = () => { if (route) { route = route.withBelow(settings.below); planTimes(); } body.dataset.screen = 'plan'; };

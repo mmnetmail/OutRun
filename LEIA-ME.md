@@ -24,6 +24,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 - A corrida só começa quando arrancas. Os dois carros partem lado a lado.
 - Nas opções (roda dentada) escolhes quantos km/h o vermelho anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
+- Também nas opções, «Carros Alfa Romeo 147» troca os dois carros por esse modelo (`alfa147-me.webp` e `alfa147-red.webp`).
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
 - Se saíres do trajeto, o teu caminho é recalculado; o vermelho mantém o dele.
 - A diferença no ecrã compara só a posição dos carros na estrada. As penalizações aparecem à parte e somam-se no fim.
