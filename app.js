@@ -1,9 +1,9 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=7';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=7';
-import { RoadTracker } from './roads.js?v=7';
-import { frameBoth } from './camera.js?v=7';
-import { search, planRoute, planReturn, trackRoad } from './routing.js?v=7';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=7';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=8';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=8';
+import { RoadTracker } from './roads.js?v=8';
+import { frameBoth } from './camera.js?v=8';
+import { search, planRoute, planReturn, trackRoad } from './routing.js?v=8';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=8';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -27,7 +27,7 @@ const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
   <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg>`;
-  return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' });
+  return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
 const destPin = new maplibregl.Marker({ color: '#15191d' });
@@ -107,21 +107,27 @@ function findRoad(p, heading, accuracy) {
   return tracker.step(p, roads, { heading, accuracy });
 }
 // Posição livre (a gravar ou fora do trajeto): encostada à estrada e suavizada entre leituras.
-const free = { raw: null, target: null, shown: null, heading: null, trail: [] };
+const free = { left: 0, t: null, raw: null, target: null, shown: null, heading: null, trail: [] };
 function freePosition(fix, course, v, dt) {
   const { p } = fix, heading = fix.heading ?? course;
   if (p !== free.raw) {
     const road = onRoad(p, v > 2 ? heading : null, fix.accuracy); free.raw = p; free.target = road.p; free.aim = road.heading ?? free.heading ?? heading ?? 0;
+    // Parado, as oscilações do GPS não mexem o carro.
+    if (free.shown && v < 1 && dist(free.shown, road.p) < 12) free.target = free.shown;
+    // Desliza a velocidade constante até à leitura nova, durante o tempo que falta para a seguinte.
+    free.left = 1.2 * Math.min(2, Math.max(0.5, free.t == null ? 1 : fix.t - free.t)); free.t = fix.t;
     if (v > 2) free.trail.push(road.p);
   }
   free.heading = free.heading == null ? free.aim : free.heading + (((free.aim - free.heading + 540) % 360) - 180) * (1 - Math.exp(-dt * 4));
-  const k = free.shown && dist(free.shown, free.target) < 200 ? 1 - Math.exp(-dt * 2.5) : 1, a = free.shown || free.target;
+  const k = free.shown && dist(free.shown, free.target) < 200 ? Math.min(1, dt / Math.max(free.left, 0.001)) : 1, a = free.shown || free.target;
+  free.left -= dt;
   return free.shown = [a[0] + (free.target[0] - a[0]) * k, a[1] + (free.target[1] - a[1]) * k];
 }
 // Quando os carros se tocam no ecrã, o vermelho fica transparente e o cinzento passa por cima.
 function overlap() {
   const a = map.project(redCar.getLngLat()), b = map.project(meCar.getLngLat());
-  redCar.getElement().classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < 44);
+  const el = redCar.getElement(), under = el.classList.contains('under');
+  el.classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < (under ? 54 : 44));   // folga, para não piscar
 }
 
 // ---- Escolha do trajeto ----
@@ -247,7 +253,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // mode: 'limits' (respeita os limites), 'ghost' (repete uma viagem gravada) ou 'rec' (só grava)
 function start(mode, simulated) {
   if (mode === 'limits' && !route) return;
-  hideHere(); free.raw = free.target = free.shown = free.heading = pads = null; free.trail = []; tracker.reset(); redCar.getElement().classList.remove('under');
+  hideHere(); free.raw = free.target = free.shown = free.heading = free.t = pads = shownPads = shift = meShown = turned.me = turned.red = null; wasLoose = false; free.trail = []; tracker.reset(); redCar.getElement().classList.remove('under');
   race = mode === 'rec' ? null : mode === 'ghost' ? new Race(ghost.route, ghost) : new Race(route, null, settings.mirrorStops);
   rec = simulated || mode === 'limits' ? null : new Recorder(); recShown = null; lastDraft = 0;
   sim = simulated ? new SimDriver(race.me.route) : null; body.dataset.mode = mode;
@@ -306,6 +312,8 @@ function measure() {
 // O mapa segue a direção do cinzento e afasta-se o necessário para o vermelho nunca sair do ecrã.
 function moveCamera(dt) {
   if (!pads) measure();
+  // Quando os painéis mudam de altura o mapa desliza em vez de saltar.
+  shownPads ??= { ...pads }; for (const k in pads) shownPads[k] += (pads[k] - shownPads[k]) * (1 - Math.exp(-dt * 3));
   const me = race ? meShown : recShown, red = race ? redShown : me;
   const h = race && !race.me.off ? race.me.heading : free.heading ?? rec?.heading ?? race.me.heading, v = race ? race.me.v : rec.v;
   const near = 17.4 - Math.min(2, v * 3.6 / 60), area = { width: innerWidth - pads.left - pads.right, height: innerHeight - pads.top - pads.bottom };
@@ -314,7 +322,8 @@ function moveCamera(dt) {
   const fitZoom = frameBoth(me, red, camera.h, area, 17.4).zoom, { zoom, center } = frameBoth(me, red, camera.h, area, near);
   // Aproxima devagar; afasta logo que seja preciso.
   camera.zoom = Math.min(fitZoom, camera.zoom + (zoom - camera.zoom) * (camera.zoom === 99 ? 1 : 1 - Math.exp(-dt * 1.2)));
-  map.jumpTo({ center: lngLat(center), bearing: camera.h, zoom: camera.zoom, padding: pads });
+  map.jumpTo({ center: lngLat(center), bearing: camera.h, zoom: camera.zoom, padding: shownPads });
+  map.redraw();   // desenha já, para o mapa e os carros mudarem na mesma imagem
 }
 async function reroute() {
   if (race.ghost || rerouting || !race.me.off || Date.now() < (reroute.next || 0)) return;
@@ -325,7 +334,27 @@ async function reroute() {
   } catch (err) { console.warn('desvio', err.message); }
   rerouting = 0;
 }
-let lastHud = 0, lastDraft = 0, meShown = null, redShown = null;
+// Direções dos carros, suavizadas.
+const turned = { me: null, red: null };
+function turn(who, to, dt) {
+  const a = turned[who]; return turned[who] = a == null ? to : a + (((to - a + 540) % 360) - 180) * (1 - Math.exp(-dt * 6));
+}
+// O vermelho de uma gravação: média de 3 segundos, porque o GPS gravado também treme.
+function redAt() {
+  const { red, ghost: g } = race; if (!g || race.waiting) return red.s;
+  const t = race.ghostStart + race.elapsed, w = Math.min(1.5, race.elapsed, Math.max(0, g.duration - t)); let sum = 0;
+  for (let i = -5; i <= 5; i++) sum += g.sAt(t + i * w / 5);
+  return sum / 11;
+}
+// Entre a estrada livre e o trajeto o carro desliza em vez de saltar.
+let shift = null, wasLoose = false;
+function glide(p, loose, dt) {
+  if (loose !== wasLoose && meShown) shift = dist(meShown, p) < 200 ? [meShown[0] - p[0], meShown[1] - p[1]] : null;
+  wasLoose = loose; if (!shift) return p;
+  const k = Math.exp(-dt * 2.5); shift = [shift[0] * k, shift[1] * k];
+  return [p[0] + shift[0], p[1] + shift[1]];
+}
+let shownPads = null, lastHud = 0, lastDraft = 0, meShown = null, redShown = null;
 function recordFrame(now, real) {
   if (rec.last) {
     recShown = freePosition(rec.last, rec.heading, rec.v, real);
@@ -348,11 +377,11 @@ function frame(now) {
   if (race.state === 'done') { showResult(); return; }
   reroute();
   const loose = race.me.off || race.far;
-  meShown = loose ? freePosition(race.lastFix, race.me.heading, race.me.v, real) : race.me.p;
+  meShown = glide(loose ? freePosition(race.lastFix, race.me.heading, race.me.v, real) : race.me.p, loose, real);
   if (!loose) free.shown = free.heading = null;
-  meCar.setLngLat(lngLat(meShown)).setRotation(loose ? free.heading : race.me.heading);
-  redShown = race.waiting ? meShown : race.red.route.pos(race.red.s);
-  redCar.setLngLat(lngLat(redShown)).setRotation(race.waiting ? meCar.getRotation() : race.red.route.heading(race.red.s));
+  meCar.setLngLat(lngLat(meShown)).setRotation(turn('me', loose ? free.heading : race.me.heading, real));
+  const redS = redAt(); redShown = race.waiting ? meShown : race.red.route.pos(redS);
+  redCar.setLngLat(lngLat(redShown)).setRotation(turn('red', race.waiting ? turned.me : race.red.route.heading(redS), real));
   moveCamera(real); overlap();
   if (now - lastHud > 250) { lastHud = now; hud(); measure(); }
   requestAnimationFrame(frame);

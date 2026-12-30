@@ -116,13 +116,14 @@ function fixSpeed(prev, fix) {
   return d < Math.max(4, fix.accuracy / 3) ? 0 : d / (fix.t - prev.t);
 }
 const OFF_ROUTE = 60, STOP_V = kmh(3), GO_V = kmh(8), START_V = kmh(8), TOLERANCE = kmh(3), ARRIVE = 40;
+const STILL_V = 0.7;   // m/s: abaixo disto o GPS só está a oscilar
 
 // Estados: armed (à espera que arranques) → racing → done
 export class Race {
   // Com ghost, o vermelho repete uma viagem gravada e ignora o que o cinzento fizer.
   // mirrorStops: o vermelho para quando o cinzento para.
   constructor(route, ghost = null, mirrorStops = true) {
-    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.penaltyFrom = 0; this.far = false; this.waiting = false;
+    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.penaltyFrom = 0; this.far = false; this.waiting = false; this.flow = 0;
     this.state = 'armed'; this.elapsed = 0; this.paused = false;
     this.red = { route, s: 0, v: 0, finishedAt: null };
     this.me = { route, s: 0, v: 0, p: route.pos(0), heading: route.heading(0), off: false, correction: 0 };
@@ -219,9 +220,15 @@ export class Race {
     }
     // Entre leituras (e em túneis) o cinzento continua à última velocidade.
     if (!me.off) {
-      const c = me.correction * Math.min(1, h * 2); me.correction -= c;
-      const dr = this.fixAge < 120 ? me.v * h : 0;
-      me.s = Math.min(me.route.length, Math.max(0, me.s + dr + c));
+      // O acerto com o GPS só acelera ou abranda um pouco o carro: nunca o puxa para trás em andamento.
+      const target = this.fixAge < 120 && me.v >= STILL_V ? me.v : 0;
+      // Parado, as oscilações do GPS não mexem o carro.
+      const room = target ? Math.max(1.5, target * 0.35) : Math.abs(me.correction) > 10 ? 2 : 0;
+      const want = target + Math.max(-room, Math.min(room, me.correction * 0.8));
+      this.flow += ((target ? Math.max(0, want) : want) - this.flow) * (1 - Math.exp(-h * 3));
+      if (!want && Math.abs(this.flow) < 0.1) this.flow = 0;
+      me.correction -= (this.flow - target) * h;
+      me.s = Math.min(me.route.length, Math.max(0, me.s + this.flow * h));
       me.p = me.route.pos(me.s); me.heading = me.route.heading(me.s);
     }
   }

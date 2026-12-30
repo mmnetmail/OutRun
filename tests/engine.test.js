@@ -213,3 +213,15 @@ test('trazer o vermelho: espera ao meu lado na área de serviço e parte comigo'
     assert.ok(Math.abs(race.result.mine - race.result.red) < 60, `${race.result.mine} ${race.result.red}`);
   }
 });
+
+test('o carro cinzento não treme: nunca recua em andamento nem se mexe parado', () => {
+  const r = line(4), race = new Race(r, null, true); let seed = 5; const n = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  let s = 0, v = 13, back = 0, still = 0;
+  for (let t = 0; t < 200; t++) {
+    const goal = t > 100 && t < 150 ? 0 : 13; v += Math.max(-2.5, Math.min(2, goal - v)); s += v; const p = r.pos(s);
+    race.onFix({ t, p: [p[0] + n() * 6 / 111195, p[1] + n() * 6 / 85180], speed: Math.max(0, v + n() * 0.3), accuracy: 8 });
+    for (let k = 0; k < 60; k++) { const a = race.me.s; race.tick(1 / 60); const d = race.me.s - a; if (v > 3 && d < -1e-6) back++; if (t > 115 && t < 150) still += Math.abs(d); }
+    if (t > 10) assert.ok(Math.abs(race.me.s - s) < 25, `${t}: ${race.me.s - s}`);
+  }
+  assert.equal(back, 0); assert.ok(still < 3, String(still));
+});
