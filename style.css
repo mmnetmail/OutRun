@@ -26,9 +26,9 @@ html, body { height: 100%; overscroll-behavior: none; -webkit-tap-highlight-colo
 [data-kind=bike] :is(#dotMe, .swatch.me) { background: var(--red); } [data-kind=bike] :is(#dotRed, .swatch.red) { background: #111417; } [data-kind=bike] #dotRed { border-color: #fff; } [data-kind=bike] .swatch.red { box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px var(--soft); }
 .stats b { font-size: 1.18rem; } #rec .stats { display: flex; justify-content: space-between; font-size: 1rem; }
 #dotRed { border-radius: 3px; transform: rotate(45deg) scale(.85); }   /* forma diferente, para não depender só da cor */
-/* O painel de cima é sempre 50% transparente. As janelas de baixo são 25%, a não ser que se desligue nas opções (data-solid); as letras e as linhas ficam mais fortes para se lerem. */
+/* O painel de cima é sempre 50% transparente. As janelas de baixo são só 10%, a não ser que se desligue nas opções (data-solid); as letras e as linhas ficam mais fortes para se lerem. */
 :is(#hud, #rec) { background: color-mix(in srgb, var(--bg) 50%, transparent); }
-:root:not([data-solid]) :is(.sheet, #bring) { background: color-mix(in srgb, var(--bg) 75%, transparent); text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg); }
+:root:not([data-solid]) :is(.sheet, #bring) { background: color-mix(in srgb, var(--bg) 90%, transparent); text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg); }
 :root:not([data-solid]) :is(.sheet, #bring) { --fill: #15191d17; --soft: #333b42; --line: #15191d2e; --danger: #a01210; }
 :root[data-theme=dark]:not([data-solid]) :is(.sheet, #bring) { --fill: #f2f4f521; --soft: #d3d9de; --line: #f2f4f52e; --danger: #ff9a94; }
 .panel :is(.primary, [aria-pressed=true]) { text-shadow: none; } .group > .row { background: none; }
