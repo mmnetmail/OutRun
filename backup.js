@@ -7,7 +7,7 @@ function goodSettings(s) {
   const out = {}; if (!s || typeof s !== 'object') return out;
   if (num(s.below) && s.below >= 0 && s.below <= 40) out.below = s.below;
   for (const k of ['mirrorStops', 'saveMap']) if (typeof s[k] === 'boolean') out[k] = s[k];
-  if (['normal', 'alfa', 'virago'].includes(s.cars)) out.cars = s.cars;
+  if (['normal', 'alfa', 'virago', 'piloto'].includes(s.cars)) out.cars = s.cars;
   if (['light', 'dark'].includes(s.theme)) out.theme = s.theme;
   if (s.home && typeof s.home.name === 'string' && point(s.home.p)) out.home = { name: s.home.name, p: s.home.p };
   return out;

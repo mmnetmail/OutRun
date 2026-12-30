@@ -23,6 +23,7 @@ html, body { height: 100%; overscroll-behavior: none; -webkit-tap-highlight-colo
 .track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--line); position: relative; margin: 13px 8px 5px; }
 .track i { position: absolute; width: 16px; height: 16px; top: -5px; margin-left: -8px; border-radius: 50%; border: 2px solid var(--bg); }
 #dotRed, .swatch.red { background: var(--red); } #dotMe, .swatch.me { background: var(--me); }
+[data-kind=bike] :is(#dotMe, .swatch.me) { background: var(--red); } [data-kind=bike] :is(#dotRed, .swatch.red) { background: #111417; } [data-kind=bike] #dotRed { border-color: #fff; } [data-kind=bike] .swatch.red { box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px var(--soft); }
 .stats b { font-size: 1.18rem; } #rec .stats { display: flex; justify-content: space-between; font-size: 1rem; }
 #dotRed { border-radius: 3px; transform: rotate(45deg) scale(.85); }   /* forma diferente, para não depender só da cor */
 /* Em viagem, o painel de cima deixa ver o mapa; as letras ficam na cor mais forte para se lerem. */
@@ -91,8 +92,8 @@ body:not(.simulated) .sim { display: none; }
 .car { width: 24px; height: 44px; pointer-events: none; } .car svg { display: block; width: 24px; height: 44px; filter: drop-shadow(0 1px 2px #0008); }
 .car.red svg, .car.red img { transition: opacity .2s; } .car.red.under svg, .car.red.under img { opacity: .5; }
 .car img { display: none; width: 26px; height: 52px; object-fit: contain; filter: drop-shadow(0 1px 2px #0008); -webkit-user-drag: none; }
-:is([data-cars=alfa], [data-cars=virago]) .car svg { display: none; } :is([data-cars=alfa], [data-cars=virago]) .car img { display: block; }
-[data-cars=alfa] .car { width: 26px; height: 52px; } [data-cars=virago] :is(.car, .car img) { width: 34px; height: 68px; }
+:is([data-cars=alfa], [data-kind=bike]) .car svg { display: none; } :is([data-cars=alfa], [data-kind=bike]) .car img { display: block; }
+[data-cars=alfa] .car { width: 26px; height: 52px; } [data-kind=bike] :is(.car, .car img) { width: 34px; height: 68px; }
 .models { display: flex; gap: 8px; margin-left: auto; } .models :is(img, svg) { width: 24px; height: 44px; object-fit: contain; filter: drop-shadow(0 1px 2px #0006); }
 .car svg, .car img, .car.me::before { transform: scale(var(--car, 1)); }   /* tamanho dado pelo zoom, de 1x a 4x */
 .car.red { z-index: 1; } .car.me { z-index: 2; }

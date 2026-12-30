@@ -1,6 +1,6 @@
 # OutRun
 
-Corrida entre o teu carro (cinzento, GPS) e um carro vermelho que faz o mesmo trajeto dentro dos limites de velocidade.
+Corrida entre ti (GPS) e um adversário que faz o mesmo trajeto dentro dos limites de velocidade.
 
 ## No iPhone
 
@@ -13,21 +13,21 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 ## Viagens gravadas
 
 - **Gravar viagem**: a gravação começa quando arrancas; no fim, **Terminar** e dar-lhe um nome.
-- **Viagens**: escolher uma e carregar em **Play**. O vermelho parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
-- **Regresso**: o vermelho parte do ponto de chegada e volta pelo caminho permitido mais perto da viagem gravada, sem contramão, com o ritmo e as paragens dela. No fim podes guardar o teu regresso real, que passa a ser usado da próxima vez.
+- **Viagens**: escolher uma e carregar em **Play**. O adversário parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
+- **Regresso**: o adversário parte do ponto de chegada e volta pelo caminho permitido mais perto da viagem gravada, sem contramão, com o ritmo e as paragens dela. No fim podes guardar o teu regresso real, que passa a ser usado da próxima vez.
 - No destino podes gravar a viagem de agora por cima da anterior.
 - As viagens ficam só no telemóvel. Para obter os limites de velocidade, o trajeto gravado é enviado ao Valhalla.
 
-- Durante uma corrida, tocar no carro cinzento permite trazer o vermelho para junto dele (por exemplo, numa área de serviço).
+- Durante uma corrida, tocar no teu carro ou mota permite trazer o adversário para junto de ti (por exemplo, numa área de serviço).
 
 ## Regras da corrida até um destino
 
 - A corrida só começa quando arrancas. Os dois carros partem lado a lado.
-- Nas opções (roda dentada) escolhes quantos km/h o vermelho anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
-- Também nas opções, «Modelo» escolhe um de três: Normal, Alfa Romeo 147 (`alfa147-*.webp`) ou Virago XV250 (`virago-*.webp`). A tua Virago é a escura, com contorno branco; a outra é a vermelha, com contorno vermelho.
+- Nas opções (roda dentada) escolhes quantos km/h o adversário anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
+- Também nas opções, «Modelo» escolhe um de quatro: Normal, Alfa Romeo 147 (`alfa147-*.webp`), Virago XV250 (`virago-red/black.webp`) ou Virago XV250 com piloto (`virago-piloto-*.webp`). Nos carros, o teu é o cinzento e o do adversário é o vermelho; nas motas, a tua é a vermelha e a do adversário é a preta.
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
-- Se virares para outra estrada, o teu caminho é recalculado em poucos segundos, no sentido em que vais; o vermelho mantém o dele e a diferença passa a comparar o que falta a cada um. Sem rede, volta a tentar.
-- A corrida acaba quando o cinzento chega ao pino. Se o vermelho estiver a 10 segundos ou menos, espera-se por ele; se estiver mais longe, o tempo dele é calculado. Se estacionares a poucos metros do pino, conta a hora a que paraste.
+- Se virares para outra estrada, o teu caminho é recalculado em poucos segundos, no sentido em que vais; o adversário mantém o dele e a diferença passa a comparar o que falta a cada um. Sem rede, volta a tentar.
+- A corrida acaba quando chegas ao pino. Se o adversário estiver a 10 segundos ou menos, espera-se por ele; se estiver mais longe, o tempo dele é calculado. Se estacionares a poucos metros do pino, conta a hora a que paraste.
 - A diferença no ecrã compara só a posição dos carros na estrada. As penalizações não se veem durante a corrida; somam-se no fim e aparecem no resultado.
 - O sinal de limite é sempre igual ao da estrada. Quando não há dado no mapa, o valor é uma estimativa pelo tipo de estrada (o VoiceOver diz «aproximado»).
 - O painel de cima é 50% transparente; fica opaco se o iPhone tiver ligado «Reduzir transparência» ou «Aumentar contraste».
