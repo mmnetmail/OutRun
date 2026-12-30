@@ -225,3 +225,10 @@ test('o carro cinzento não treme: nunca recua em andamento nem se mexe parado',
   }
   assert.equal(back, 0); assert.ok(still < 3, String(still));
 });
+
+test('o carro simulado arranca mesmo com o ecrã a 60 e a 120 imagens por segundo', () => {
+  for (const fps of [30, 60, 120]) {
+    const sim = new SimDriver(line(1), () => 0.5); for (let i = 0; i < fps * 8; i++) sim.tick(1 / fps, () => {});
+    assert.ok(sim.s > 10, `${fps}: ${sim.s}`);
+  }
+});

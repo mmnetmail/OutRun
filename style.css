@@ -65,6 +65,7 @@ body:not(.simulated) .sim { display: none; }
 .car img { display: none; width: 26px; height: 52px; object-fit: contain; filter: drop-shadow(0 1px 2px #0008); -webkit-user-drag: none; }
 [data-cars=alfa] .car { width: 26px; height: 52px; } [data-cars=alfa] .car svg { display: none; } [data-cars=alfa] .car img { display: block; }
 .models { display: flex; gap: 8px; margin-left: auto; } .models img { height: 44px; filter: drop-shadow(0 1px 2px #0006); }
+.car svg, .car img, .car.me::before { transform: scale(var(--car, 1)); }   /* tamanho dado pelo zoom, de 1x a 4x */
 .car.red { z-index: 1; } .car.me { z-index: 2; }
 .maplibregl-ctrl-attrib { font-size: 10px; }
 @media (orientation: landscape) and (max-height: 500px) {

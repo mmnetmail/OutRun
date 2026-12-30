@@ -32,6 +32,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 ## Mapa
 
+- Na partida o mapa está muito perto e os carros aparecem 4x maiores. À medida que se separam, mapa e carros encolhem para caberem os dois, nunca abaixo do tamanho normal. A gravar, encolhem com a velocidade.
 - Um toque no mapa fecha o menu; manter o dedo meio segundo marca o destino.
 - O mapa do trajeto fica guardado no iPhone (opção na roda dentada). De Aveiro a Viseu são cerca de 2 MB.
 - Sol/lua em cima à direita: modo dia ou noite.

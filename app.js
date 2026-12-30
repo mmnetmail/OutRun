@@ -1,9 +1,9 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=9';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=9';
-import { RoadTracker } from './roads.js?v=9';
-import { frameBoth } from './camera.js?v=9';
-import { search, planRoute, planReturn, trackRoad } from './routing.js?v=9';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=9';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=10';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=10';
+import { RoadTracker } from './roads.js?v=10';
+import { frameBoth, carSize, nearZoom, CLOSE } from './camera.js?v=10';
+import { search, planRoute, planReturn, trackRoad } from './routing.js?v=10';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=10';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -27,7 +27,7 @@ let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=9" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=10" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -127,8 +127,8 @@ function freePosition(fix, course, v, dt) {
 // Quando os carros se tocam no ecrã, o vermelho fica transparente e o cinzento passa por cima.
 function overlap() {
   const a = map.project(redCar.getLngLat()), b = map.project(meCar.getLngLat());
-  const el = redCar.getElement(), under = el.classList.contains('under');
-  el.classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < (under ? 54 : 44));   // folga, para não piscar
+  const el = redCar.getElement(), under = el.classList.contains('under'), length = settings.cars === 'alfa' ? 51 : 43;
+  el.classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < (length + (under ? 2 : -1)) * (camera?.size ?? 1));   // folga, para não piscar
 }
 
 // ---- Escolha do trajeto ----
@@ -318,12 +318,14 @@ function moveCamera(dt) {
   shownPads ??= { ...pads }; for (const k in pads) shownPads[k] += (pads[k] - shownPads[k]) * (1 - Math.exp(-dt * 3));
   const me = race ? meShown : recShown, red = race ? redShown : me;
   const h = race && !race.me.off ? race.me.heading : free.heading ?? rec?.heading ?? race.me.heading, v = race ? race.me.v : rec.v;
-  const near = 17.4 - Math.min(2, v * 3.6 / 60), area = { width: innerWidth - pads.left - pads.right, height: innerHeight - pads.top - pads.bottom };
-  camera ??= { h, zoom: 99 };
+  camera ??= { h, zoom: 99, size: 4 };
+  // Carros maiores precisam de mais margem para caberem inteiros.
+  const near = nearZoom(v, !race), extra = (camera.size - 1) * 26, area = { width: innerWidth - shownPads.left - shownPads.right - extra - 16, height: innerHeight - shownPads.top - shownPads.bottom - extra * 2 - 16 };
   camera.h += (((h - camera.h + 540) % 360) - 180) * (1 - Math.exp(-dt * 3));
-  const fitZoom = frameBoth(me, red, camera.h, area, 17.4).zoom, { zoom, center } = frameBoth(me, red, camera.h, area, near);
+  const fitZoom = frameBoth(me, red, camera.h, area, CLOSE).zoom, { zoom, center } = frameBoth(me, red, camera.h, area, near);
   // Aproxima devagar; afasta logo que seja preciso.
   camera.zoom = Math.min(fitZoom, camera.zoom + (zoom - camera.zoom) * (camera.zoom === 99 ? 1 : 1 - Math.exp(-dt * 1.2)));
+  camera.size = carSize(camera.zoom); document.documentElement.style.setProperty('--car', camera.size.toFixed(3));
   map.jumpTo({ center: lngLat(center), bearing: camera.h, zoom: camera.zoom, padding: shownPads });
   map.redraw();   // desenha já, para o mapa e os carros mudarem na mesma imagem
 }

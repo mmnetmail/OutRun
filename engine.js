@@ -369,7 +369,7 @@ export class SimDriver {
         else target = Math.min(target, Math.max(0.8, Math.sqrt(2 * 2 * d)));
       }
       if (this.manualStop || this.t < 2 || this.s >= this.route.length - 5) target = 0;
-      this.v += Math.max(-3.5 * h, Math.min(1.8 * h, target - this.v)); if (this.v < 0.05) this.v = 0;
+      this.v += Math.max(-3.5 * h, Math.min(1.8 * h, target - this.v)); if (!target && this.v < 0.05) this.v = 0;
       this.s = Math.min(this.route.length, this.s + this.v * h);
       if (this.t >= this.next) {
         this.next += 1; const p = this.route.pos(this.s), j = () => (this.rnd() - 0.5) * 6 / 111000;
