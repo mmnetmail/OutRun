@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=16';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=16';
-import { RoadTracker } from './roads.js?v=16';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=16';
-import { Rerouter } from './reroute.js?v=16';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=16';
-import { makeBackup, readBackup, mergeTrips, backupName } from './backup.js?v=16';
-import { listTrips, saveTrip, saveTrips, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=16';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=17';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=17';
+import { RoadTracker } from './roads.js?v=17';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=17';
+import { Rerouter } from './reroute.js?v=17';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=17';
+import { makeBackup, readBackup, mergeTrips, backupName } from './backup.js?v=17';
+import { listTrips, saveTrip, saveTrips, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=17';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -29,7 +29,7 @@ let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=16" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=17" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -376,7 +376,7 @@ function hud() {
   $('gapTime').className = s >= 600 ? 'long' : '';   // 10 minutos ou mais: letra menor, para caber ao lado da chegada
   const d = Math.abs(g.metres);
   if (!even && d >= 10) $('gapText').textContent += Math.sign(g.metres) === Math.sign(g.seconds) ? `, ${metres(d)}` : '';
-  const l = me.route.limitAt(me.s); $('limit').textContent = l.limit ?? ''; $('limit').ariaLabel = l.limit == null ? 'Limite desconhecido' : `Limite: ${l.limit}${l.known ? '' : ', aproximado'}`; $('limit').className = l.limit == null ? 'none' : '';
+  const l = me.route.limitAt(me.s); $('limit').textContent = l.limit ?? ''; $('limit').ariaLabel = l.limit == null ? 'Limite desconhecido' : `Limite: ${l.limit}${l.known ? '' : ', aproximado'}`; $('limit').className = l.limit == null ? 'none' : l.limit >= 100 ? 'three' : '';
   if (race.ghost && me.off && !race.waiting) { $('hud').className = 'panel'; $('gapTime').textContent = '–'; $('gapText').textContent = 'Diferença em espera'; }
   $('myEta').textContent = mins(race.timeLeft());
   const total = red.route.length, pct = left => `${Math.min(100, Math.max(0, 100 * (1 - left / total)))}%`;
