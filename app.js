@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=18';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=18';
-import { RoadTracker } from './roads.js?v=18';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=18';
-import { Rerouter } from './reroute.js?v=18';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=18';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=18';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=18';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=19';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=19';
+import { RoadTracker } from './roads.js?v=19';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=19';
+import { Rerouter } from './reroute.js?v=19';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=19';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=19';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=19';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -29,7 +29,7 @@ let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=18" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=19" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -212,7 +212,7 @@ async function plan() {
     if (id !== planId) return;
     route = r.withBelow(settings.below); planTimes(); $('km').textContent = `${metres(r.length)}, sem trânsito nem semáforos`;
     $('hint').hidden = true; $('summary').hidden = false;
-    saveMap(r.grid); draw('route', r); fit(r.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
+    saveMap(r.grid); draw('route', r); fit(r.grid, { top: 60, left: 40, right: 76, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
   } catch (err) { console.error(err); if (id === planId) $('hint').textContent = 'Não consegui calcular o trajeto. Verifica a internet ou escolhe outro ponto.'; }
 }
 // Campo de pesquisa de moradas: sugestões em list, avisos em say (texto vazio esconde).
@@ -247,6 +247,11 @@ for (const which of ['from', 'to']) searchBox($(which), $('results'), {
   },
 });
 
+// Partir daqui: limpa a partida escrita; com destino refaz o trajeto, sem ele mostra-te no mapa.
+$('fromHere').onclick = () => {
+  from = null; $('from').value = ''; $('from').dispatchEvent(new Event('input')); $('from').blur();
+  if (!to) $('whereAmI').onclick();
+};
 // ---- Favoritos ----
 const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 let newPlace = null;
@@ -563,7 +568,7 @@ function reset() {
 function showPlan() {
   draw('route', route); if (to) destPin.setLngLat(lngLat(to)).addTo(map); else destPin.remove();
   body.dataset.screen = 'plan'; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  if (route) fit(route.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
+  if (route) fit(route.grid, { top: 60, left: 40, right: 76, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
 }
 $('play').onclick = () => {
   if (here && dist(here, route.pos(0)) > 500) { notice('Estás longe da partida. Limpa a partida para usar a tua posição, ou simula.', 5000); return; }
@@ -644,7 +649,7 @@ function setDir(d, failed = false) {
     : 'Sem rede para calcular o regresso: o vermelho faz a viagem gravada ao contrário, mesmo em sentidos proibidos.';
   if (d === 'back' && !trip.back && !legalBack(trip) && !failed) planBack(trip.id);
   saveMap(route.grid); draw('route', route); destPin.setLngLat(lngLat(route.pos(route.length))).addTo(map);
-  fit(route.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('trip').offsetHeight + 40, innerHeight * 0.65) });
+  fit(route.grid, { top: 60, left: 40, right: 76, bottom: Math.min($('trip').offsetHeight + 40, innerHeight * 0.65) });
 }
 function stopRecording() {
   const rows = rec.result(); stopAll(); rec = null; meCar.remove(); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
@@ -655,7 +660,7 @@ function askName(rows) {
   unsaved = rows; saveDraft(rows); const i = tripInfo(rows), points = trackPoints(rows);
   $('saveTime').textContent = i.time; $('saveInfo').textContent = metres(i.length); $('saveName').value = ''; $('saveNo').textContent = 'Deitar fora';
   body.dataset.screen = 'save'; draw('route', { grid: points });
-  fit(points, { top: 60, left: 40, right: 40, bottom: Math.min($('save').offsetHeight + 40, innerHeight * 0.65) });
+  fit(points, { top: 60, left: 40, right: 76, bottom: Math.min($('save').offsetHeight + 40, innerHeight * 0.65) });
 }
 function store(rows, name, id) {
   const g = new Ghost(rows), t = { id, name, date: Date.now(), duration: g.duration, length: g.route.length, rows };
