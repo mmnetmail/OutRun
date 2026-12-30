@@ -44,6 +44,10 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 Segue as regras de desenho e acessibilidade de https://github.com/twostraws/swiftui-agent-skill que servem a uma web app: botões com pelo menos 44 px, letra que acompanha o tamanho escolhido no iPhone, nomes para o VoiceOver, formas além da cor, menos movimento e mais contraste quando pedidos nas definições. As medidas comuns estão no início de `style.css`.
 
+## Cópia de segurança
+
+Nas opções, **Guardar cópia** cria um ficheiro `OutRun-copia-AAAA-MM-DD.json` com as viagens, a casa e as opções, para guardar na app Ficheiros. **Repor cópia** junta-o ao que já existe: não apaga viagens e, se a mesma existir nos dois lados, fica a mais recente. As opções e a casa passam a ser as do ficheiro. Serve para remover e voltar a adicionar a app ao ecrã principal (por exemplo, para trocar o ícone).
+
 ## Limitações
 
 - O ecrã tem de ficar ligado e o Safari aberto: em segundo plano o iPhone corta o GPS à página.
@@ -51,4 +55,4 @@ Segue as regras de desenho e acessibilidade de https://github.com/twostraws/swif
 
 ## Ficheiros
 
-`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `reroute.js` quando pedir um novo caminho · `back.js` regresso sem contramão · `tiles.js` mapa guardado e leitura das estradas · `roads.js` reconhecimento da estrada · `camera.js` enquadramento · `trips.js` viagens gravadas · `npm test` testes do motor
+`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `reroute.js` quando pedir um novo caminho · `back.js` regresso sem contramão · `tiles.js` mapa guardado e leitura das estradas · `roads.js` reconhecimento da estrada · `camera.js` enquadramento · `trips.js` viagens gravadas · `backup.js` cópia de segurança · `npm test` testes do motor

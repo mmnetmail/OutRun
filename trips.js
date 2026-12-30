@@ -12,6 +12,7 @@ export function saveTrip(trip) {
   navigator.storage?.persist?.().catch(() => {});
   return write(KEY, all);
 }
+export const saveTrips = all => write(KEY, all);
 export const deleteTrip = id => write(KEY, listTrips().filter(t => t.id !== id));
 // Rascunho: se o Safari fechar a meio, a gravação não se perde.
 export const saveDraft = rows => write(DRAFT, rows);
