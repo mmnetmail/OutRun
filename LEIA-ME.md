@@ -28,8 +28,9 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
 - Se virares para outra estrada, o teu caminho é recalculado em poucos segundos, no sentido em que vais; o vermelho mantém o dele e a diferença passa a comparar o que falta a cada um. Sem rede, volta a tentar.
 - A corrida acaba quando o cinzento chega ao pino. Se o vermelho estiver a 10 segundos ou menos, espera-se por ele; se estiver mais longe, o tempo dele é calculado. Se estacionares a poucos metros do pino, conta a hora a que paraste.
-- A diferença no ecrã compara só a posição dos carros na estrada. As penalizações aparecem à parte e somam-se no fim.
-- Sinal de limite tracejado: não há dado no mapa, é uma estimativa pelo tipo de estrada.
+- A diferença no ecrã compara só a posição dos carros na estrada. As penalizações não se veem durante a corrida; somam-se no fim e aparecem no resultado.
+- O sinal de limite é sempre igual ao da estrada. Quando não há dado no mapa, o valor é uma estimativa pelo tipo de estrada (o VoiceOver diz «aproximado»).
+- O painel de cima é 50% transparente; fica opaco se o iPhone tiver ligado «Reduzir transparência» ou «Aumentar contraste».
 
 ## Mapa
 

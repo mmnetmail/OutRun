@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="11">
+<meta name="version" content="12">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script>
@@ -15,22 +15,17 @@
   (() => { let t; try { t = JSON.parse(localStorage.getItem('outrun.settings'))?.theme; } catch {}
     document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
 </script>
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=11">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=12">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
 
 <header id="hud" class="panel">
   <div class="gap"><strong id="gapTime">0 s</strong><span id="gapText">Lado a lado</span></div>
+  <p class="arrive">Chegas em <b id="myEta">–</b></p>
   <div id="limit" role="img" aria-label="Limite de velocidade">50</div>
   <div class="track" aria-hidden="true"><i id="dotRed"></i><i id="dotMe"></i></div>
-  <dl class="stats">
-    <div><dt>Tu</dt><dd><b id="mySpeed">0</b> km/h</dd></div>
-    <div><dt>Vermelho</dt><dd><b id="redSpeed">0</b> km/h</dd></div>
-    <div><dt>Chegas em</dt><dd><b id="myEta">–</b></dd></div>
-    <div><dt>Penalização</dt><dd><b id="penalty">0 s</b></dd></div>
-  </dl>
 </header>
 <header id="rec" class="panel">
   <div class="gap"><strong id="recTime">0:00</strong><span><i class="recdot"></i>A gravar viagem</span></div>
@@ -93,7 +88,7 @@
 
   <h2>Aspeto</h2>
   <div class="group">
-    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=11" alt=""><img src="alfa147-red.webp?v=11" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
+    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=12" alt=""><img src="alfa147-red.webp?v=12" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
   </div>
 
   <h2>Mapa</h2>
@@ -141,7 +136,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=11"></script>
-<script type="module" src="app.js?v=11"></script>
+<script src="vendor/maplibre-gl.js?v=12"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

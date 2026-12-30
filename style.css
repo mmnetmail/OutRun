@@ -10,20 +10,24 @@ body { font-size: 1rem; line-height: 1.35; }
 html, body { height: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; overflow: hidden; background: var(--fill); color: var(--ink); font-family: -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
 #map { position: fixed !important; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .panel { background: var(--bg); position: fixed; z-index: 2; left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); border-radius: var(--round-sheet); box-shadow: 0 2px 14px #0003; max-width: 520px; margin: 0 auto; }
-#hud { top: calc(env(safe-area-inset-top) + 10px); padding: 14px 18px; display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: center; font-variant-numeric: tabular-nums; }
+#hud { top: calc(env(safe-area-inset-top) + 10px); padding: 10px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 10px; align-items: center; font-variant-numeric: tabular-nums; }
 .gap strong { display: block; font-size: min(2.7rem, 72px); line-height: 1; letter-spacing: -.02em; }
 .gap span { font-size: 1.06rem; font-weight: 600; }
+/* Duas linhas ao lado do sinal: diferença e chegada em cima, quem vai à frente por baixo. */
+#hud .gap { display: contents; } #hud .gap strong { font-size: min(2.1rem, 8.8vw, 56px); line-height: 1.1; white-space: nowrap; } #hud .gap strong.long { font-size: min(1.4rem, 6vw); } #hud .gap span { grid-area: 2 / 1 / 3 / 3; }
+.arrive { grid-area: 1 / 2; text-align: right; font-size: min(.77rem, 3.8vw); line-height: 1.2; } .arrive b { display: block; font-size: min(1.06rem, 4.6vw); white-space: nowrap; } #limit { grid-area: 1 / 3 / 3 / 4; }
 .ahead .gap { color: var(--good); } .behind .gap { color: var(--red); }
-#limit { width: 62px; height: 62px; border-radius: 50%; border: 7px solid #c8201c; background: #fff; color: #111; font-weight: 700; font-size: 23px; display: grid; place-items: center; }
+#limit { width: 62px; height: 62px; border-radius: 50%; border: 8px solid #c8102e; box-shadow: 0 0 0 2px #fff, 0 1px 5px #0006; background: #fff; color: #111; font-weight: 800; font-size: 24px; display: grid; place-items: center; }
 #limit.none { visibility: hidden; }
-#limit.guess { border-style: dashed; border-width: 5px; }
-.track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--line); position: relative; margin: 6px 8px; }
+.track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--line); position: relative; margin: 13px 8px 5px; }
 .track i { position: absolute; width: 16px; height: 16px; top: -5px; margin-left: -8px; border-radius: 50%; border: 2px solid var(--bg); }
 #dotRed, .swatch.red { background: var(--red); } #dotMe, .swatch.me { background: var(--me); }
-.stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr)); gap: 6px 8px; }
-.stats dt { font-size: .77rem; color: var(--soft); white-space: nowrap; } .stats dd { margin: 0; font-size: .77rem; color: var(--soft); white-space: nowrap; }
-.stats b { color: var(--ink); font-size: 1.18rem; } #rec .stats { display: flex; justify-content: space-between; font-size: 1rem; }
+.stats b { font-size: 1.18rem; } #rec .stats { display: flex; justify-content: space-between; font-size: 1rem; }
 #dotRed { border-radius: 3px; transform: rotate(45deg) scale(.85); }   /* forma diferente, para não depender só da cor */
+/* Em viagem, o painel de cima deixa ver o mapa; as letras ficam na cor mais forte para se lerem. */
+:is(#hud, #rec) { background: color-mix(in srgb, var(--bg) 50%, transparent); } 
+#hud .track { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :is(#hud, #rec) { background: var(--bg); } }
 #notice { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 56px + var(--controls, 104px)); background: #15191d; color: #fff; padding: 10px 16px; border-radius: var(--round); width: max-content; max-width: calc(100vw - 32px); text-align: center; font-weight: 600; }
 body:not([data-screen=race]) #notice { max-width: calc(100vw - 148px); bottom: auto; top: calc(env(safe-area-inset-top) + 14px); }
 #controls { position: fixed; z-index: 2; bottom: calc(env(safe-area-inset-bottom) + 42px); left: 10px; right: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
