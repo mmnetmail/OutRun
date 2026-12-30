@@ -31,3 +31,7 @@ test('favoritos: cópias antigas sem eles, estragados de fora e sem repetidos', 
   assert.deepEqual(readBackup(makeBackup({}, [], [a, null, { id: '3', name: 'x', p: [999, 0] }, { id: 4 }])).places, [a]);
   const mine = [{ ...a, name: 'Ginásio novo' }]; assert.deepEqual(mergePlaces(mine, [a, b, { ...b, id: '9' }]), [mine[0], b]);
 });
+
+test('cópia com o nome antigo da mota passa para a Virago', () => {
+  for (const cars of ['piloto', 'virago']) assert.equal(readBackup(makeBackup({ cars }, [])).settings.cars, 'virago');
+});
