@@ -7,16 +7,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="28">
-<link rel="apple-touch-icon" href="icon-180.png?v=28">
-<link rel="manifest" href="manifest.webmanifest?v=28">
+<meta name="version" content="29">
+<link rel="apple-touch-icon" href="icon-180.png?v=29">
+<link rel="manifest" href="manifest.webmanifest?v=29">
 <script>
   // Antes de desenhar: janelas opacas, se escolhido, e o modo escolhido ou, à falta dele, o do iPhone.
   (() => { let t; try { const s = JSON.parse(localStorage.getItem('outrun.settings')); t = s?.theme; document.documentElement.toggleAttribute('data-solid', s?.glass === false); } catch {}
     document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
 </script>
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=28">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=29">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -108,8 +108,8 @@
   <h2 id="modelLabel">Modelo</h2>
   <div class="group" role="radiogroup" aria-labelledby="modelLabel">
     <label class="option"><span>Normal</span><i class="models drawn" aria-hidden="true"></i><input type="radio" name="cars" value="normal"></label>
-    <label class="option"><span>Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=28" alt=""><img src="alfa147-red.webp?v=28" alt=""></i><input type="radio" name="cars" value="alfa"></label>
-    <label class="option"><span>Virago XV250</span><i class="models" aria-hidden="true"><img src="virago-piloto-red.webp?v=28" alt=""><img src="virago-piloto-black.webp?v=28" alt=""></i><input type="radio" name="cars" value="virago"></label>
+    <label class="option"><span>Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=29" alt=""><img src="alfa147-red.webp?v=29" alt=""></i><input type="radio" name="cars" value="alfa"></label>
+    <label class="option"><span>Virago XV250</span><i class="models" aria-hidden="true"><img src="virago-piloto-red.webp?v=29" alt=""><img src="virago-piloto-black.webp?v=29" alt=""></i><input type="radio" name="cars" value="virago"></label>
   </div>
 
   <h2>Aspeto</h2>
@@ -170,7 +170,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Terminar</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=28"></script>
-<script type="module" src="app.js?v=28"></script>
+<script src="vendor/maplibre-gl.js?v=29"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>
