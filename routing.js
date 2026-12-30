@@ -1,9 +1,9 @@
-import { Route, decodePolyline, edgeLimit } from './engine.js?v=10';
-import { legalReturn, retime } from './back.js?v=10';
+import { Route, decodePolyline, edgeLimit } from './engine.js?v=11';
+import { legalReturn, retime } from './back.js?v=11';
 const VALHALLA = 'https://valhalla1.openstreetmap.de', PHOTON = 'https://photon.komoot.io';
 
-async function getJSON(url, body) {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 30000);
+async function getJSON(url, body, ms = 30000) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, body ? { method: 'POST', body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -25,14 +25,18 @@ export async function search(q, near) {
   return out;
 }
 
-async function limitsFor(points, maneuvers) {
-  // Se faltar o detalhe, usa a velocidade média de cada manobra.
+// Limites aproximados, pela velocidade média de cada manobra.
+function roughLimits(points, maneuvers) {
   const segs = points.map(() => ({ limit: 50, known: false, roundabout: false }));
   for (const m of maneuvers) {
     const avg = m.time ? m.length / m.time * 3600 : 50;
     const limit = avg > 95 ? 120 : avg > 65 ? 90 : 50;
     for (let i = m.begin_shape_index; i < m.end_shape_index; i++) segs[i].limit = limit;
   }
+  return segs;
+}
+async function limitsFor(points, maneuvers) {
+  const segs = roughLimits(points, maneuvers);   // o que valer se faltar o detalhe
   const chunks = []; const SIZE = 3000;
   for (let i = 0; i < points.length - 1; i += SIZE) chunks.push([i, Math.min(points.length, i + SIZE + 1)]);
   await Promise.all(chunks.map(async ([a, b]) => {
@@ -54,11 +58,12 @@ async function limitsFor(points, maneuvers) {
   return segs;
 }
 
-async function fetchLegs(points) {
+async function fetchLegs(points, start = {}, ms) {
   const locations = points.map(([lat, lon], i) => i && i < points.length - 1
     ? { lat, lon, type: 'via', radius: 45, rank_candidates: false }   // serve qualquer das faixas
     : { lat, lon });
-  const r = await getJSON(VALHALLA + '/route', { locations, costing: 'auto', units: 'kilometers' }), out = [], maneuvers = [];
+  Object.assign(locations[0], start);
+  const r = await getJSON(VALHALLA + '/route', { locations, costing: 'auto', units: 'kilometers' }, ms), out = [], maneuvers = [];
   for (const leg of r.trip.legs) {
     const shape = decodePolyline(leg.shape), base = out.length ? out.length - 1 : 0;
     for (const m of leg.maneuvers) maneuvers.push({ ...m, begin_shape_index: m.begin_shape_index + base, end_shape_index: m.end_shape_index + base });
@@ -69,6 +74,12 @@ async function fetchLegs(points) {
 export async function planRoute(from, to, below) {
   const { points, maneuvers } = await fetchLegs([from, to]);
   return new Route(points, await limitsFor(points, maneuvers), below);
+}
+// Depois de um desvio: o caminho vem logo, a partir da direção em que vais; os limites certos chegam a seguir, em full.
+export async function planDetour(from, heading, to, below) {
+  const start = heading == null ? {} : { heading: Math.round(heading) % 360, heading_tolerance: 60 };
+  const { points, maneuvers } = await fetchLegs([from, to], start, 8000);
+  return { route: new Route(points, roughLimits(points, maneuvers), below), full: limitsFor(points, maneuvers).then(segs => new Route(points, segs, below)) };
 }
 // ghost: a gravação já invertida. Devolve {rows, limits} de um regresso sem contramão.
 export async function planReturn(ghost) {

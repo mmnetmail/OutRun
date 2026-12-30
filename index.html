@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="10">
+<meta name="version" content="11">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script>
@@ -15,19 +15,22 @@
   (() => { let t; try { t = JSON.parse(localStorage.getItem('outrun.settings'))?.theme; } catch {}
     document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
 </script>
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=10">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=11">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
 
 <header id="hud" class="panel">
   <div class="gap"><strong id="gapTime">0 s</strong><span id="gapText">Lado a lado</span></div>
-  <div id="limit" aria-label="Limite de velocidade">50</div>
-  <div class="track"><i id="dotRed"></i><i id="dotMe"></i></div>
-  <div class="stats">
-    <span>Tu <b id="mySpeed">0</b> · Vermelho <b id="redSpeed">0</b> km/h</span><span>Chegas em <b id="myEta">–</b></span><span>Penalização <b id="penalty">0 s</b></span>
-  </div>
+  <div id="limit" role="img" aria-label="Limite de velocidade">50</div>
+  <div class="track" aria-hidden="true"><i id="dotRed"></i><i id="dotMe"></i></div>
+  <dl class="stats">
+    <div><dt>Tu</dt><dd><b id="mySpeed">0</b> km/h</dd></div>
+    <div><dt>Vermelho</dt><dd><b id="redSpeed">0</b> km/h</dd></div>
+    <div><dt>Chegas em</dt><dd><b id="myEta">–</b></dd></div>
+    <div><dt>Penalização</dt><dd><b id="penalty">0 s</b></dd></div>
+  </dl>
 </header>
 <header id="rec" class="panel">
   <div class="gap"><strong id="recTime">0:00</strong><span><i class="recdot"></i>A gravar viagem</span></div>
@@ -37,7 +40,7 @@
 <button id="whereAmI" aria-label="Mostrar a minha posição"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.500"/><path d="M12 2v3.500M12 18.500V22M2 12h3.500M18.500 12H22"/></g><circle cx="12" cy="12" r="2.600" fill="currentColor"/></svg></button>
 <button id="theme"><svg class="sun" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="4.500" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M4.900 19.100l2.100-2.100M17 7l2.100-2.100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="moon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" fill="currentColor"/></svg></button>
 <section id="bring" class="panel" role="alertdialog" aria-labelledby="bringText" hidden>
-  <p id="bringText">Trazer o carro vermelho para junto de ti?</p>
+  <h2 id="bringText">Trazer o carro vermelho para junto de ti?</h2>
   <p class="soft">Ele espera ao teu lado e parte quando voltares à estrada. A diferença e as penalizações recomeçam do zero.</p>
   <button id="bringYes" class="primary">Trazer</button>
   <button id="bringNo">Cancelar</button>
@@ -52,61 +55,80 @@
 </div>
 
 <section id="plan" class="panel sheet">
-  <div class="pair"><button id="record"><i class="recdot"></i>Gravar viagem</button><button id="openTrips">As minhas viagens</button></div>
   <div class="title"><h1>Para onde vamos?</h1><button id="openSettings" aria-label="Opções"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.500" stroke-width="3"/><circle cx="12" cy="12" r="8.800" stroke-width="3.400" stroke-dasharray="3.456 3.456"/></g></svg></button></div>
+  <div class="group">
   <div class="field"><label for="from">Partida</label><input id="from" placeholder="A minha posição" autocomplete="off" enterkeyhint="search"></div>
-  <div class="field"><label for="to">Destino</label><input id="to" placeholder="Viseu, centro" autocomplete="off" enterkeyhint="search"></div>
+  <div class="field"><label for="to">Destino</label><input id="to" placeholder="Viseu, centro" autocomplete="off" enterkeyhint="search"><button id="goHome"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.500 12 4l9 7.500M6 10v10h12V10" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>Casa</button></div>
+  </div>
   <ul id="results" hidden></ul>
   <p id="hint">Escreve um sítio ou mantém o dedo no mapa meio segundo para marcar o destino.</p>
   <div id="summary" hidden>
     <p class="eta"><strong id="eta"></strong><span id="km"></span></p>
     <p id="redPlan" class="soft"></p>
     <p class="soft map-save" role="status" hidden></p>
-    <button id="play" class="primary">Play</button>
-    <button id="simulate">Simular em casa</button>
+    <button id="play" class="primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15l12-7.500z" fill="currentColor"/></svg>Play</button>
+    <button id="simulate"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.500v7l5.500-3.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Simular em casa</button>
   </div>
+  <div class="pair"><button id="record"><i class="recdot"></i>Gravar viagem</button><button id="openTrips"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h.01M4 12h.01M4 17h.01M9 7h11M9 12h11M9 17h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Viagens</button></div>
 </section>
 
 <section id="settings" class="panel sheet">
-  <h1>Opções</h1>
-  <div class="option"><span id="belowLabel">Abaixo do limite</span>
-    <div class="stepper" role="group" aria-labelledby="belowLabel"><button id="belowLess" aria-label="Menos 5">−</button><output id="below" aria-live="polite"></output><button id="belowMore" aria-label="Mais 5">+</button></div></div>
-  <p id="belowExample" class="soft"></p>
-  <label class="option"><span>Parar quando eu paro</span><input type="checkbox" role="switch" id="mirror"></label>
-  <p id="mirrorExample" class="soft"></p>
-  <p class="soft">Nas viagens gravadas estas opções não contam: o vermelho repete sempre a gravação.</p>
-  <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=10" alt=""><img src="alfa147-red.webp?v=10" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
-  <label class="option"><span>Guardar o mapa do trajeto</span><input type="checkbox" role="switch" id="saveMap"></label>
-  <p class="soft">Descarrega o mapa ao longo do caminho quando escolhes um destino ou uma viagem. Funciona sem rede e gasta poucos megabytes.</p>
-  <button id="clearMap">Apagar mapas guardados</button>
-  <p id="version" class="soft"></p>
-  <button id="settingsOk" class="primary">Pronto</button>
+  <div class="title"><h1>Opções</h1><button id="settingsOk" class="text">Pronto</button></div>
+
+  <h2>Casa</h2>
+  <div class="group">
+    <div class="field"><label for="home">Morada</label><input id="home" placeholder="Rua, número, localidade" autocomplete="off" enterkeyhint="search"></div>
+    <ul id="homeResults" class="list" hidden></ul>
+    <button id="homeHere" class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.500 7-11.500a7 7 0 1 0-14 0C5 14.500 12 21 12 21zM12 7.500v4M10 9.500h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Estou em casa: usar a minha posição</button>
+  </div>
+  <p id="homeHint" class="soft note" role="status"></p>
+
+  <h2>Carro vermelho</h2>
+  <div class="group">
+    <div class="option"><span id="belowLabel">Abaixo do limite</span>
+      <div class="stepper" role="group" aria-labelledby="belowLabel"><button id="belowLess" aria-label="Menos 5">−</button><output id="below" aria-live="polite"></output><button id="belowMore" aria-label="Mais 5">+</button></div></div>
+    <label class="option"><span>Parar quando eu paro</span><input type="checkbox" role="switch" id="mirror" aria-describedby="mirrorExample"></label>
+  </div>
+  <p class="soft note"><span id="belowExample"></span> <span id="mirrorExample"></span> Nas viagens gravadas repete sempre a gravação.</p>
+
+  <h2>Aspeto</h2>
+  <div class="group">
+    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=11" alt=""><img src="alfa147-red.webp?v=11" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
+  </div>
+
+  <h2>Mapa</h2>
+  <div class="group">
+    <label class="option"><span>Guardar o mapa do trajeto</span><input type="checkbox" role="switch" id="saveMap" aria-describedby="mapNote"></label>
+    <button id="clearMap" class="row danger">Apagar mapas guardados</button>
+  </div>
+  <p id="mapNote" class="soft note">Descarrega o mapa ao longo do caminho, para funcionar sem rede. Gasta poucos megabytes.</p>
+  <p id="version" class="soft note"></p>
 </section>
 
 <section id="trips" class="panel sheet">
   <h1>As minhas viagens</h1>
-  <ul id="tripList" class="list"></ul>
-  <p id="noTrips">Ainda não há viagens. Carrega em «Gravar viagem», faz o caminho e dá-lhe um nome no fim.</p>
-  <button data-go="plan">Voltar</button>
+  <ul id="tripList" class="list group"></ul>
+  <div id="noTrips" class="empty"><svg class="icon big" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-6 14-4 14-10a4 4 0 0 0-8 0M5 19h.01M11 9h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><h2>Ainda não há viagens</h2><p>Carrega em «Gravar viagem», faz o caminho e dá-lhe um nome no fim.</p></div>
+  <button data-go="plan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Voltar</button>
 </section>
 
 <section id="trip" class="panel sheet">
-  <div class="field"><label for="tripName">Nome</label><input id="tripName" autocomplete="off" enterkeyhint="done" maxlength="60"></div>
+  <div class="group"><div class="field"><label for="tripName">Nome</label><input id="tripName" autocomplete="off" enterkeyhint="done" maxlength="60"></div></div>
   <div class="choice" role="group" aria-label="Sentido da viagem"><button id="dirGo" aria-pressed="true">Ida</button><button id="dirBack" aria-pressed="false">Regresso</button></div>
   <p class="eta"><strong id="tripTime"></strong><span id="tripInfo"></span></p>
   <p id="tripHint" class="soft"></p>
   <p class="soft map-save" role="status" hidden></p>
-  <button id="tripPlay" class="primary">Play</button>
-  <button id="tripSim">Simular em casa</button>
-  <div class="pair"><button data-go="trips">Voltar</button><button id="tripDelete">Apagar</button></div>
+  <button id="tripPlay" class="primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15l12-7.500z" fill="currentColor"/></svg>Play</button>
+  <button id="tripSim"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.500v7l5.500-3.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Simular em casa</button>
+  <div class="pair"><button data-go="trips"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Voltar</button><button id="tripDelete" class="danger">Apagar</button></div>
 </section>
 
 <section id="save" class="panel sheet">
   <h1>Guardar esta viagem</h1>
   <p class="eta"><strong id="saveTime"></strong><span id="saveInfo"></span></p>
-  <div class="field"><label for="saveName">Nome</label><input id="saveName" placeholder="Ir ao trabalho" autocomplete="off" enterkeyhint="done" maxlength="60"></div>
+  <div class="group"><div class="field"><label for="saveName">Nome</label><input id="saveName" placeholder="Ir ao trabalho" autocomplete="off" enterkeyhint="done" maxlength="60"></div></div>
   <button id="saveOk" class="primary">Guardar</button>
-  <button id="saveNo">Deitar fora</button>
+  <button id="saveNo" class="danger">Deitar fora</button>
 </section>
 
 <section id="done" class="panel sheet">
@@ -119,7 +141,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=10"></script>
-<script type="module" src="app.js?v=10"></script>
+<script src="vendor/maplibre-gl.js?v=11"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

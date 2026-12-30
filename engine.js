@@ -115,7 +115,8 @@ function fixSpeed(prev, fix) {
   const d = dist(prev.p, fix.p);
   return d < Math.max(4, fix.accuracy / 3) ? 0 : d / (fix.t - prev.t);
 }
-const OFF_ROUTE = 60, STOP_V = kmh(3), GO_V = kmh(8), START_V = kmh(8), TOLERANCE = kmh(3), ARRIVE = 40;
+const OFF_ROUTE = 60, STOP_V = kmh(3), GO_V = kmh(8), START_V = kmh(8), TOLERANCE = kmh(3), PIN = 8;   // PIN: metros do destino em que a chegada conta
+const SURE = 4;       // indícios necessários para dar o desvio como certo
 const STILL_V = 0.7;   // m/s: abaixo disto o GPS só está a oscilar
 
 // Estados: armed (à espera que arranques) → racing → done
@@ -123,16 +124,19 @@ export class Race {
   // Com ghost, o vermelho repete uma viagem gravada e ignora o que o cinzento fizer.
   // mirrorStops: o vermelho para quando o cinzento para.
   constructor(route, ghost = null, mirrorStops = true) {
-    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.penaltyFrom = 0; this.far = false; this.waiting = false; this.flow = 0;
+    this.ghost = ghost; this.mirrorStops = mirrorStops; this.ghostStart = 0; this.penaltyFrom = 0; this.far = false; this.waiting = false; this.flow = 0; this.doubt = 0; this.go = null; this.back = 0; this.ghostS = 0;
     this.state = 'armed'; this.elapsed = 0; this.paused = false;
     this.red = { route, s: 0, v: 0, finishedAt: null };
     this.me = { route, s: 0, v: 0, p: route.pos(0), heading: route.heading(0), off: false, correction: 0 };
-    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0; this.course = null; this.opposed = 0; this.beside = 0;
+    this.held = false; this.penalty = 0; this.stops = 0; this.driven = 0; this.offDriven = 0; this.course = null; this.opposed = 0;
     this.lastFix = null; this.fixAge = Infinity; this.slowSince = null; this.offSince = null;
   }
-  // fix: {t: segundos, p: [lat, lon], speed: m/s ou null, accuracy: m}
+  // Já há sinais de que viraste para outra estrada, mas ainda não é certo.
+  get suspect() { return this.doubt >= 2; }
+  get detour() { return !!this.ghost && this.me.route !== this.ghost.route; }
+  // fix: {t: segundos, p: [lat, lon], speed: m/s ou null, accuracy: m, heading: graus ou null, road: posição na estrada do mapa ou null}
   onFix(fix) {
-    if (this.state === 'done' || fix.accuracy > 100) return;
+    if (this.state === 'done' || this.state === 'arriving' || fix.accuracy > 100) return;
     const me = this.me, prev = this.lastFix, dt = prev ? fix.t - prev.t : 0;
     if (prev && dt <= 0) return;
     const moved = prev ? dist(prev.p, fix.p) : 0;
@@ -153,6 +157,9 @@ export class Race {
     const cameBack = this.offDriven > 0;   // regressa agora de um desvio
     if (moved > 5 && v > 2) this.course = bearing(prev.p, fix.p);
     const head = v > 2 ? this.course : null;
+    this.jump = fix.heading == null && moved > v * dt * 1.6 + 8;   // salto do GPS: a direção não é de fiar
+    this.go = v > 2 ? fix.heading ?? this.course : this.go;
+    if (this.detour) this._rejoin(fix, v);
     let m = me.route.match(fix.p, me.s - 60, me.s + Math.max(150, v * dt * 2 + 100), head);
     // Vários segundos em sentido contrário: procura noutra passagem pela mesma estrada.
     this.opposed = m.opposed && m.d <= OFF_ROUTE ? this.opposed + 1 : 0;
@@ -160,16 +167,14 @@ export class Race {
     // Ao regressar de um desvio procura primeiro para a frente: na ida e volta a estrada repete-se.
     if (m.d > OFF_ROUTE && this.offDriven) { const f = me.route.match(fix.p, me.s - 60, me.s + this.offDriven * 1.5 + 500, head); if (f.d < m.d) m = f; }
     if (m.d > OFF_ROUTE) { const g = me.route.match(fix.p, 0, me.route.length, head); if (g.d <= OFF_ROUTE) m = g; }
-    // Se o mapa diz que vais há vários segundos por uma rua paralela, isso já é um desvio.
-    const beside = !this.ghost && fix.road && v > 2 && m.d <= OFF_ROUTE && me.route.match(fix.road, m.s - 80, m.s + 80).d > 25;
-    this.beside = beside ? this.beside + 1 : 0;
-    if (m.d <= OFF_ROUTE + fix.accuracy / 2 && this.beside < 6) {
+    this._judge(fix, m, v);
+    if (m.d <= OFF_ROUTE + fix.accuracy / 2 && this.doubt < SURE) {
       me.off = false; this.offSince = null;
       me.correction = m.s - me.s;
       if (Math.abs(me.correction) > 80) { me.s = m.s; me.correction = 0; }
     } else {
       this.offSince ??= fix.t;
-      if (fix.t - this.offSince >= 4 || this.beside >= 6) me.off = true;
+      if (fix.t - this.offSince >= 2 || this.doubt >= SURE) me.off = true;
       if (v > 2 && prev && moved > 3) me.heading = bearing(prev.p, fix.p);
       me.p = fix.p; me.correction = 0;
     }
@@ -194,29 +199,71 @@ export class Race {
 
     if (this.ghost && this.driven < me.route.length * 0.5) return;   // viagens que acabam onde começam
     // Passar ao lado do destino a meio do caminho não conta: só perto do fim do trajeto.
-    const left = me.route.length - m.s, near = dist(fix.p, me.route.pos(me.route.length)) < ARRIVE;
-    if (!me.off && (left < ARRIVE || (near && (left < 150 || (cameBack && this.driven > me.route.length * 0.8))))) this.finish(true);
+    const left = me.route.length - m.s, gap = dist(fix.p, me.route.pos(me.route.length)), last = left < 150 || (cameBack && this.driven > me.route.length * 0.8);
+    if (!me.off && (left <= PIN || (gap <= 15 && last))) this._arrive(m.s, this.elapsed + Math.min(3, left / Math.max(3, v)));
+    // Estacionaste mesmo ao lado: conta desde que paraste.
+    else if (v < STOP_V && fix.t - this.slowSince >= 5 && gap <= 25 + fix.accuracy / 2 && (last || me.off)) this._arrive(m.s, this.elapsed - (fix.t - this.slowSince));
+  }
+  // Chegaste. Falta os carros andarem até ao pino no ecrã, e o vermelho também, se já vier perto.
+  _arrive(s, at) {
+    const { me } = this; this.state = 'arriving'; this.mineAt = at; this.tailS = this.detour ? null : s;
+    if (me.off) { me.off = false; me.s = Math.max(s, me.route.length - 30); }
+    this.doubt = 0; this.held = false;
+  }
+  get redLeft() {   // segundos até o vermelho chegar
+    const { red, ghost } = this;
+    return red.finishedAt != null ? 0 : ghost ? Math.max(0, ghost.timeAt(red.route.length) - this.ghostStart - this.elapsed) : red.route.timeLeft(red.s);
+  }
+  // Junta indícios de desvio: afastado do trajeto e noutra direção (ou noutra estrada do mapa), ou em sentido contrário.
+  _judge(fix, m, v) {
+    if (v <= 2 || this.state !== 'racing') return;
+    const { route } = this.me; if (route.length - m.s < 40) return;   // a entrar no estacionamento do destino
+    if (this.jump) return;
+    const q = fix.road ? route.match(fix.road, m.s - 80, m.s + 80) : m;
+    const turned = this.go == null ? 0 : Math.abs(angleDiff(this.go, route.heading(q.s)));
+    const margin = (fix.road ? 10 : 12 + fix.accuracy / 2) + (this.ghost && !this.detour ? 8 : 0);   // uma gravação é menos exata
+    const away = q.d > margin && (turned > 30 || (fix.road && q.d > margin + 5));
+    if (away) this.doubt = Math.min(SURE + 2, this.doubt + (fix.road && turned > 30 ? 2 : 1));
+    else if (!this.ghost && this.opposed >= 4 && turned > 120) this.doubt = SURE;   // inversão de marcha
+    else this.doubt = Math.max(0, this.doubt - 2);
+  }
+  // Numa viagem gravada: depois de um desvio, volta ao trajeto gravado assim que passas nele.
+  _rejoin(fix, v) {
+    if (v <= 2) return;
+    const { route } = this.ghost, g = route.match(fix.road || fix.p, this.ghostS - 60, route.length, this.go);
+    const same = g.d <= 15 && !g.opposed && Math.abs(angleDiff(this.go ?? 0, route.heading(g.s))) < 30;
+    this.back = same ? this.back + 1 : 0;
+    if (this.back >= 3) { Object.assign(this.me, { route, s: g.s, off: false, correction: 0 }); this.back = this.doubt = 0; this.offSince = null; }
   }
   tick(dt) {
-    if (this.state !== 'racing' || this.paused) return;
-    while (dt > 0) { const h = Math.min(dt, 0.2); this._step(h); dt -= h; }
+    if ((this.state !== 'racing' && this.state !== 'arriving') || this.paused) return;
+    while (dt > 0 && this.state !== 'done') { const h = Math.min(dt, 0.2); this._step(h); dt -= h; }
   }
   _step(h) {
     this.elapsed += h; this.fixAge += h;
     const { red, me } = this;
     if (this.waiting) {   // ao lado do cinzento até ele voltar a andar na estrada
-      red.route = me.route; red.s = me.s; red.v = 0;
-      if (this.ghost) this.ghostStart = this.ghost.timeAt(me.s) - this.elapsed;
-      if (me.v > GO_V && !me.off && this.fixAge < 3) this.waiting = false;
+      if (!this.detour) { red.route = me.route; red.s = me.s; }
+      red.v = 0;
+      if (this.ghost) this.ghostStart = this.ghost.timeAt(red.s) - this.elapsed;
+      if (me.v > GO_V && !me.off && !this.detour && this.fixAge < 3) this.waiting = false;
     } else if (this.ghost) {
       const s = this.ghost.sAt(this.ghostStart + this.elapsed);
       red.v = (s - red.s) / h; red.s = s;
-      if (red.finishedAt == null && s >= red.route.length - ARRIVE) red.finishedAt = this.elapsed;
+      if (red.finishedAt == null && s >= red.route.length - 0.5) red.finishedAt = this.elapsed;
     } else if (red.finishedAt == null) {
       if (this.held && this.mirrorStops) red.v = Math.max(0, red.v - 3.5 * h);
       else red.v = Math.min(red.v + ACCEL * h, Math.max(1, red.route.speed(red.s)));
-      red.s += red.v * h;
-      if (red.s >= red.route.length - ARRIVE) { red.finishedAt = this.elapsed; red.v = 0; }
+      red.s = Math.min(red.route.length, red.s + red.v * h);
+      if (red.s >= red.route.length - 0.5) { red.finishedAt = this.elapsed; red.v = 0; }
+    }
+    if (this.state === 'arriving') {
+      this.flow = Math.max(4, this.flow); me.s = Math.min(me.route.length, me.s + this.flow * h);
+      me.p = me.route.pos(me.s); me.heading = me.route.heading(me.s);
+      if (me.s < me.route.length) return;
+      me.v = 0; if (this.waiting) red.finishedAt ??= this.mineAt;
+      if (red.finishedAt != null || this.redLeft > 10) this.finish(true);
+      return;
     }
     // Entre leituras (e em túneis) o cinzento continua à última velocidade.
     if (!me.off) {
@@ -230,25 +277,33 @@ export class Race {
       me.correction -= (this.flow - target) * h;
       me.s = Math.min(me.route.length, Math.max(0, me.s + this.flow * h));
       me.p = me.route.pos(me.s); me.heading = me.route.heading(me.s);
+      if (this.ghost && !this.detour) this.ghostS = me.s;
     }
   }
   // Traz o vermelho para junto do cinzento; a comparação recomeça daí.
   bringRed() {
     if (this.state !== 'racing') return;
     this.waiting = true; this.red.finishedAt = null; this.penalty = 0;
-    this.red.route = this.me.route; this.red.s = this.me.s; this.red.v = 0;
-    if (this.ghost) { this.penaltyFrom = this.ghost.timeAt(this.me.s); this.ghostStart = this.penaltyFrom - this.elapsed; }
+    this.red.v = 0;
+    if (this.ghost) this.red.s = this.detour ? this.ghostS : this.me.s; else { this.red.route = this.me.route; this.red.s = this.me.s; }
+    if (this.ghost) { this.penaltyFrom = this.ghost.timeAt(this.red.s); this.ghostStart = this.penaltyFrom - this.elapsed; }
   }
   setPaused(on) { if (this.state === 'racing') { this.paused = on; this.slowSince = null; } }
   // Novo caminho depois de um desvio: só muda o teu, o vermelho mantém o dele.
   reroute(route) {
-    const m = route.match(this.lastFix.p);
-    Object.assign(this.me, { route, s: m.s, off: false, correction: 0 }); this.offSince = null; this.beside = 0;
+    const m = route.match(this.lastFix.p, 0, Math.min(route.length, 1500), this.go);
+    Object.assign(this.me, { route, s: m.s, off: false, correction: 0 }); this.offSince = null; this.doubt = this.opposed = this.back = this.offDriven = 0;
   }
+  // O mesmo caminho, agora com os limites de velocidade certos.
+  refine(old, route) { if (this.me.route === old) this.me.route = route; }
   // Positivo = vais à frente. Só conta a posição na estrada, para bater certo com o mapa;
   // as penalizações mostram-se à parte e somam-se no fim.
   gap() {
     const { red, me, ghost } = this;
+    if (this.detour) return {   // por outro caminho: compara o que falta a cada um
+      seconds: ghost.duration - this.ghostStart - this.elapsed - me.route.timeLeft(me.s),
+      metres: (red.route.length - red.s) - (me.route.length - me.s),
+    };
     if (ghost) {   // a que horas passou aqui a viagem gravada?
       const then = ghost.timeAt(me.s);
       return {
@@ -262,15 +317,15 @@ export class Race {
     };
   }
   _ghostPenalty(t) { return Math.max(0, this.ghost.penaltyAt(t) - this.ghost.penaltyAt(this.penaltyFrom)); }
-  timeLeft() { return this.ghost ? this.ghost.duration - this.ghost.timeAt(this.me.s) : this.me.route.base.timeLeft(this.me.s); }
+  timeLeft() { return this.ghost && !this.detour ? this.ghost.duration - this.ghost.timeAt(this.me.s) : this.me.route.base.timeLeft(this.me.s); }
   finish(arrived) {
-    const r = this.red, tail = r.route.timeLeft(r.route.length - ARRIVE);
+    const mine = (this.mineAt ?? this.elapsed) + this.penalty, end = this.elapsed + this.redLeft;
+    const red = (this.red.finishedAt ?? end) + (this.ghost ? this._ghostPenalty(this.ghost.timeAt(this.red.route.length)) : 0);
     this.state = 'done';
-    const mine = this.elapsed + this.penalty;
-    const end = this.ghost?.timeAt(r.route.length - ARRIVE);
-    const red = this.ghost ? end - this.ghostStart + this._ghostPenalty(end) : r.finishedAt ?? this.elapsed + Math.max(0, r.route.timeLeft(r.s) - tail);
-    this.result = { arrived, mine, red, raw: this.elapsed, penalty: this.penalty, stops: this.stops, driven: this.driven };
+    this.result = { arrived, mine, red, raw: this.mineAt ?? this.elapsed, penalty: this.penalty, stops: this.stops, driven: this.driven };
   }
+  // Estacionaste perto e carregaste em Terminar: vale como chegada.
+  get nearEnd() { return this.state === 'arriving' || (!!this.lastFix && dist(this.lastFix.p, this.me.route.pos(this.me.route.length)) < 100 && this.driven > this.me.route.length * 0.5); }
 }
 
 const round6 = x => Math.round(x * 1e6) / 1e6;

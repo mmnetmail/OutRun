@@ -13,7 +13,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 ## Viagens gravadas
 
 - **Gravar viagem**: a gravação começa quando arrancas; no fim, **Terminar** e dar-lhe um nome.
-- **As minhas viagens**: escolher uma e carregar em **Play**. O vermelho parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
+- **Viagens**: escolher uma e carregar em **Play**. O vermelho parte contigo e repete a gravação segundo a segundo, faças tu o que fizeres.
 - **Regresso**: o vermelho parte do ponto de chegada e volta pelo caminho permitido mais perto da viagem gravada, sem contramão, com o ritmo e as paragens dela. No fim podes guardar o teu regresso real, que passa a ser usado da próxima vez.
 - No destino podes gravar a viagem de agora por cima da anterior.
 - As viagens ficam só no telemóvel. Para obter os limites de velocidade, o trajeto gravado é enviado ao Valhalla.
@@ -26,16 +26,22 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 - Nas opções (roda dentada) escolhes quantos km/h o vermelho anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
 - Também nas opções, «Carros Alfa Romeo 147» troca os dois carros por esse modelo (`alfa147-me.webp` e `alfa147-red.webp`).
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
-- Se saíres do trajeto, o teu caminho é recalculado; o vermelho mantém o dele.
+- Se virares para outra estrada, o teu caminho é recalculado em poucos segundos, no sentido em que vais; o vermelho mantém o dele e a diferença passa a comparar o que falta a cada um. Sem rede, volta a tentar.
+- A corrida acaba quando o cinzento chega ao pino. Se o vermelho estiver a 10 segundos ou menos, espera-se por ele; se estiver mais longe, o tempo dele é calculado. Se estacionares a poucos metros do pino, conta a hora a que paraste.
 - A diferença no ecrã compara só a posição dos carros na estrada. As penalizações aparecem à parte e somam-se no fim.
 - Sinal de limite tracejado: não há dado no mapa, é uma estimativa pelo tipo de estrada.
 
 ## Mapa
 
 - Na partida o mapa está muito perto e os carros aparecem 4x maiores. À medida que se separam, mapa e carros encolhem para caberem os dois, nunca abaixo do tamanho normal. A gravar, encolhem com a velocidade.
+- **Casa**: define-se a morada nas opções (ou «Estou em casa: usar a minha posição»). O botão Casa, no destino, traça o caminho para lá a partir de onde estiveres. A morada fica guardada só no iPhone; para a procurar e calcular o caminho, é enviada aos serviços de pesquisa e trajetos.
 - Um toque no mapa fecha o menu; manter o dedo meio segundo marca o destino.
 - O mapa do trajeto fica guardado no iPhone (opção na roda dentada). De Aveiro a Viseu são cerca de 2 MB.
 - Sol/lua em cima à direita: modo dia ou noite.
+
+## Interface
+
+Segue as regras de desenho e acessibilidade de https://github.com/twostraws/swiftui-agent-skill que servem a uma web app: botões com pelo menos 44 px, letra que acompanha o tamanho escolhido no iPhone, nomes para o VoiceOver, formas além da cor, menos movimento e mais contraste quando pedidos nas definições. As medidas comuns estão no início de `style.css`.
 
 ## Limitações
 
@@ -44,4 +50,4 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 ## Ficheiros
 
-`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `back.js` regresso sem contramão · `tiles.js` mapa guardado e leitura das estradas · `roads.js` reconhecimento da estrada · `camera.js` enquadramento · `trips.js` viagens gravadas · `npm test` testes do motor
+`engine.js` motor da corrida · `routing.js` pesquisa e trajetos · `app.js` mapa e interface · `reroute.js` quando pedir um novo caminho · `back.js` regresso sem contramão · `tiles.js` mapa guardado e leitura das estradas · `roads.js` reconhecimento da estrada · `camera.js` enquadramento · `trips.js` viagens gravadas · `npm test` testes do motor

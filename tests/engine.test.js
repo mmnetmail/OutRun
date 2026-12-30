@@ -109,7 +109,7 @@ test('gravar por cima muitas vezes não encolhe a viagem', () => {
   for (let k = 0; k < 8; k++) {
     const race = new Race(g.route, g), rec = new Recorder(); let s = 0;
     for (let t = 0; t < 900 && race.state !== 'done'; t++) { const v = t < 3 ? 0 : 12; s = Math.min(g.route.length, s + v); const f = { t, p: g.route.pos(s), speed: v, accuracy: 5 }; rec.add(f); race.onFix(f); race.tick(1); }
-    g = new Ghost(rec.result({ ghost: g, s: race.me.s }));
+    g = new Ghost(rec.result({ ghost: g, s: race.tailS }));
   }
   assert.ok(Math.abs(g.route.length - before) < 40, `${before} → ${g.route.length}`);
 });
@@ -135,7 +135,7 @@ test('o regresso faz a gravação ao contrário, com os mesmos tempos e paragens
 });
 test('o regresso pela faixa contrária conta como o mesmo caminho', () => {
   const back = new Ghost(reverseRows(record(line(3), () => 12).result())), race = new Race(back.route, back); let s = 0;
-  for (let t = 0; t < 900 && race.state !== 'done'; t++) { s = Math.min(back.route.length, s + 12); const p = back.route.pos(s); race.onFix({ t, p: [p[0] + 0.00018, p[1] + 0.00018], speed: 12, accuracy: 5 }); race.tick(1); assert.equal(race.me.off, false); }
+  for (let t = 0; t < 900 && race.state !== 'done'; t++) { s = Math.min(back.route.length, s + 12); const p = back.route.pos(s); race.onFix({ t, p: [p[0] + 0.00018, p[1] + 0.00018], speed: s < back.route.length ? 12 : 0, accuracy: 5 }); race.tick(1); assert.equal(race.me.off, false); }
   assert.ok(race.result.arrived);
 });
 
@@ -231,4 +231,41 @@ test('o carro simulado arranca mesmo com o ecrã a 60 e a 120 imagens por segund
     const sim = new SimDriver(line(1), () => 0.5); for (let i = 0; i < fps * 8; i++) sim.tick(1 / fps, () => {});
     assert.ok(sim.s > 10, `${fps}: ${sim.s}`);
   }
+});
+
+test('os dois carros chegam mesmo ao pino antes do resultado', () => {
+  const r = line(3), g = new Ghost(record(r, () => 11).result());
+  for (const race of [new Race(r, null, true), new Race(g.route, g)]) for (const stop of [0]) {
+    const route = race.me.route; let s = 0, early = null;
+    for (let t = 0; t < 900 && race.state !== 'done'; t++) {
+      s = Math.min(route.length - stop, s + 12); race.onFix({ t, p: route.pos(s), speed: s < route.length ? 12 : 0, accuracy: 5 });
+      if (race.state !== 'racing' && s < route.length - 25) early = s;
+      race.tick(1);
+    }
+    assert.ok(race.result.arrived); assert.equal(early, null); assert.ok(dist(race.me.p, route.pos(route.length)) < 1);
+    if (race.red.finishedAt != null) assert.ok(race.red.s > race.red.route.length - 1); else assert.ok(race.result.red - race.result.mine > 5);
+  }
+});
+test('estacionar a 20 m do destino conta desde que paraste; parar a 60 m não acaba a corrida', () => {
+  const run = stop => { const r = line(3), race = new Race(r, null, false); let s = 0;
+    for (let t = 0; t < 500 && race.state !== 'done'; t++) { const was = s; s = Math.min(r.length - stop, s + 12); race.onFix({ t, p: r.pos(s), speed: s > was ? 12 : 0, accuracy: 5 }); race.tick(1); } return race; };
+  const near = run(20); assert.ok(near.result.arrived); assert.ok(Math.abs(near.result.mine - (near.me.route.length - 20) / 12) < 5, String(near.result.mine));
+  assert.ok(dist(near.me.p, near.me.route.pos(near.me.route.length)) < 1);
+  const far = run(60); assert.equal(far.state, 'racing'); assert.equal(far.nearEnd, true);
+});
+test('virar noutra rua é detetado em 3 segundos e seguir em frente não dá falsos alarmes', () => {
+  const r = line(4), race = new Race(r); let t = 0, seen = null, suspect = null;
+  for (; t < 60; t++) { const p = r.pos(12 * (t + 1)); race.onFix({ t, p, road: p, heading: 0, speed: 12, accuracy: 5 }); race.tick(1); assert.equal(race.suspect, false); }
+  const a = r.pos(720);
+  for (let k = 1; k < 8 && !seen; k++, t++) { const p = [a[0], a[1] - k * 9 / 85180]; race.onFix({ t, p, road: p, heading: 270, speed: 9, accuracy: 5 }); race.tick(1); if (race.suspect) suspect ??= k; if (race.me.off) seen = k; }
+  assert.ok(suspect <= 2 && seen <= 3, `${suspect} ${seen}`);
+});
+test('numa viagem gravada: desvio, novo caminho e volta ao trajeto gravado', () => {
+  const g = new Ghost(record(line(4), () => 12).result()), race = new Race(g.route, g); let t = 0;
+  const go = (from, to, h, n) => { for (let k = 1; k <= n; k++, t++) { const p = [from[0] + (to[0] - from[0]) * k / n, from[1] + (to[1] - from[1]) * k / n]; race.onFix({ t, p, road: p, heading: h, speed: 12, accuracy: 5 }); race.tick(1); } };
+  const a = g.route.pos(600), side = [a[0], a[1] - 120 / 85180], up = [a[0] + 480 / 111195, side[1]], b = [up[0], a[1]], c = [b[0] + 240 / 111195, b[1]];
+  go(g.route.pos(0), a, 0, 50); go(a, side, 270, 10); assert.equal(race.me.off, true);
+  const via = [a, side, up, b, c, g.route.pos(g.route.length)]; race.reroute(new Route(via, via.map(() => ({ limit: 50, known: true }))));
+  assert.equal(race.detour, true); assert.ok(Number.isFinite(race.gap().seconds)); go(side, up, 0, 40); assert.equal(race.me.off, false);
+  go(up, b, 90, 10); go(b, c, 0, 20); assert.equal(race.detour, false); assert.ok(dist(race.me.p, c) < 25);
 });

@@ -1,9 +1,10 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=10';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=10';
-import { RoadTracker } from './roads.js?v=10';
-import { frameBoth, carSize, nearZoom, CLOSE } from './camera.js?v=10';
-import { search, planRoute, planReturn, trackRoad } from './routing.js?v=10';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=10';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=11';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=11';
+import { RoadTracker } from './roads.js?v=11';
+import { frameBoth, carSize, nearZoom, CLOSE } from './camera.js?v=11';
+import { Rerouter } from './reroute.js?v=11';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=11';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=11';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -22,12 +23,12 @@ const lngLat = p => [p[1], p[0]], tracker = new RoadTracker();
 const settings = readSettings();
 document.documentElement.dataset.cars = settings.cars;   // carros normais ou Alfa Romeo 147
 let here = null, from = null, to = null, route = null, planId = 0;
-let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown = null, sim = null, rate = 1, watchId = null, wake = null, rerouting = 0, lastFrame = 0, endArmed = 0, camera = null;
+let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown = null, sim = null, rate = 1, watchId = null, wake = null, lastFrame = 0, endArmed = 0, camera = null;
 
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=10" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=11" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -200,44 +201,67 @@ async function plan() {
     saveMap(r.grid); draw('route', r); fit(r.grid, { top: 60, left: 40, right: 40, bottom: Math.min($('plan').offsetHeight + 40, innerHeight * 0.65) });
   } catch (err) { console.error(err); if (id === planId) $('hint').textContent = 'Não consegui calcular o trajeto. Verifica a internet ou escolhe outro ponto.'; }
 }
-for (const which of ['from', 'to']) {
+// Campo de pesquisa de moradas: sugestões em list, avisos em say (texto vazio esconde).
+function searchBox(input, list, { pick, changed, say }) {
   let timer, seq = 0;
   const run = async () => {
-    const q = $(which).value.trim(), n = ++seq;
-    if (q.length < 3) { $('results').hidden = true; return; }
+    const q = input.value.trim(), n = ++seq;
+    if (q.length < 3) { list.hidden = true; return; }
     try {
       const found = await search(q, from || here);
       if (n !== seq) return;
-      $('results').replaceChildren(...found.map(f => {
+      list.replaceChildren(...found.map(f => {
         const li = document.createElement('li'), b = document.createElement('button'), small = document.createElement('small');
         b.append(f.name, small); small.textContent = f.detail; li.append(b);
-        b.onclick = () => { seq++; $('results').hidden = true; setPlace(which, f); };
+        b.onclick = () => { seq++; list.hidden = true; pick(f); };
         return li;
       }));
-      $('results').hidden = !found.length; $('hint').hidden = found.length > 0;
-      if (!found.length) $('hint').textContent = 'Não encontrei esse sítio. Tenta outro nome ou mantém o dedo no mapa.';
-    } catch { if (n === seq) { $('hint').hidden = false; $('hint').textContent = 'A pesquisa falhou. Verifica a internet.'; } }
+      list.hidden = !found.length; say(found.length ? '' : 'Não encontrei esse sítio. Tenta outro nome ou mantém o dedo no mapa.');
+    } catch { if (n === seq) say('A pesquisa falhou. Verifica a internet.'); }
   };
-  $(which).addEventListener('input', () => {
-    clearTimeout(timer); seq++;
+  input.addEventListener('input', () => { clearTimeout(timer); seq++; if (changed?.() !== false) timer = setTimeout(run, 350); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); run(); input.blur(); } });
+}
+for (const which of ['from', 'to']) searchBox($(which), $('results'), {
+  pick: f => setPlace(which, f),
+  say: text => { $('hint').hidden = !text; if (text) $('hint').textContent = text; },
+  changed: () => {
     if (which === 'from') from = null; else to = null;
     planId++; route = null; $('summary').hidden = true; draw('route', null);
-    if (which === 'from' && !$(which).value.trim()) { $('results').hidden = true; plan(); return; }
-    timer = setTimeout(run, 350);
-  });
-  $(which).addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(timer); run(); $(which).blur(); } });
-}
+    if (which === 'from' && !$(which).value.trim()) { $('results').hidden = true; plan(); return false; }
+  },
+});
+
+// ---- Casa ----
+const sayHome = text => { $('homeHint').textContent = text; };
+function setHome(name, p) { $('home').blur(); changeSettings({ home: p && { name, p } }); sayHome(p ? 'Casa guardada neste iPhone.' : HOME_HINT); }
+const HOME_HINT = 'Depois basta carregar em «Casa», ao lado do destino.';
+searchBox($('home'), $('homeResults'), {
+  pick: f => setHome([f.name, f.detail.split(', ')[0]].filter(Boolean).join(', '), f.p),
+  say: text => sayHome(text && text.replace(' ou mantém o dedo no mapa', ' ou usa a tua posição quando estiveres em casa')),
+  changed: () => { if (!$('home').value.trim()) { $('homeResults').hidden = true; setHome('', null); return false; } },
+});
+$('homeHere').onclick = async () => {
+  sayHome('À procura da tua posição…');
+  try { setHome('A minha posição marcada', await locate()); } catch { sayHome('Não consigo saber onde estás. Autoriza a localização.'); }
+};
+// Da posição atual para casa, estejas onde estiveres.
+$('goHome').onclick = () => {
+  if (!settings.home) { $('openSettings').click(); sayHome('Define primeiro a morada de casa.'); $('home').focus(); return; }
+  $('from').value = ''; from = null; $('results').hidden = true; setPlace('to', { name: 'Casa', p: settings.home.p });
+};
 
 // ---- Opções ----
 function showSettings() {
   const { below, mirrorStops } = settings;
   $('below').textContent = `${below} km/h`; $('belowLess').disabled = below <= 0; $('belowMore').disabled = below >= 40;
   $('belowExample').textContent = below ? `Numa estrada de 50 anda a ${Math.max(10, 50 - below)}; numa de 90, a ${90 - below}.` : 'Anda sempre ao limite da estrada.';
+  if (document.activeElement !== $('home')) $('home').value = settings.home?.name || '';
   $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap; $('alfa').checked = settings.cars === 'alfa';
   $('mirrorExample').textContent = mirrorStops ? 'O vermelho só para quando tu paras, e volta a andar contigo.' : 'O vermelho nunca para até ao destino, mesmo que tu pares.';
 }
 function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); document.documentElement.dataset.cars = settings.cars; showSettings(); }
-$('openSettings').onclick = () => { showSettings(); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
+$('openSettings').onclick = () => { showSettings(); $('homeResults').hidden = true; sayHome(HOME_HINT); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
 $('belowLess').onclick = () => changeSettings({ below: Math.max(0, settings.below - 5) });
 $('belowMore').onclick = () => changeSettings({ below: Math.min(40, settings.below + 5) });
 $('mirror').onchange = e => changeSettings({ mirrorStops: e.target.checked });
@@ -261,29 +285,35 @@ function start(mode, simulated) {
   sim = simulated ? new SimDriver(race.me.route) : null; body.dataset.mode = mode;
   rate = 1; $('simRate').textContent = '1×'; $('simStop').textContent = 'Parar o cinzento'; $('pause').textContent = 'Pausa';
   body.classList.toggle('simulated', simulated); body.dataset.screen = 'race';
-  camera = null; endArmed = 0; rerouting = 0;
+  camera = null; endArmed = 0; rerouter.reset(); drawn = null;
   if (race) { redCar.setLngLat(lngLat(race.red.route.pos(0))).addTo(map); meCar.setLngLat(lngLat(race.me.p)).addTo(map); }
   else { draw('route', null); destPin.remove(); }
   keepAwake(); lastFrame = performance.now(); requestAnimationFrame(frame);
   if (!simulated) watchId = navigator.geolocation.watchPosition(
     g => { here = [g.coords.latitude, g.coords.longitude]; const f = { t: g.timestamp / 1000, p: here, speed: g.coords.speed, accuracy: g.coords.accuracy, heading: g.coords.heading >= 0 && g.coords.speed > 1 ? g.coords.heading : null };
-      if (body.dataset.mode === 'limits' && f.speed > 2 && f.heading != null && f.accuracy <= 20) { const m = onRoad(f.p, f.heading, f.accuracy); f.road = m.road ? m.p : null; }
-      rec?.add(f); race?.onFix(f); },
+      if (race && f.speed > 2 && f.heading != null && f.accuracy <= 20) { const m = onRoad(f.p, f.heading, f.accuracy); f.road = m.road ? m.p : null; }
+      if (race?.state !== 'arriving') rec?.add(f);
+      race?.onFix(f); },
     e => { if (e.code === 1) { finish(false); notice('Sem autorização para usar a localização', 6000); } },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
 // Tocar no carro cinzento: perguntar se o vermelho vem para junto dele.
-meCar.getElement().addEventListener('click', e => { e.stopPropagation(); if (race?.state === 'racing' && !race.waiting) $('bring').hidden = false; });
+Object.assign(meCar.getElement(), { role: 'button', tabIndex: 0, ariaLabel: 'O teu carro. Toca para trazer o vermelho para junto de ti' });
+// O aviso fica sempre acima dos botões, tenham eles uma ou mais linhas.
+new ResizeObserver(() => { const h = $('controls').offsetHeight; if (h) document.documentElement.style.setProperty('--controls', h + 'px'); }).observe($('controls'));
+const askBring = e => { e.stopPropagation(); if (race?.state === 'racing' && !race.waiting) { $('bring').hidden = false; $('bringYes').focus({ preventScroll: true }); } };
+meCar.getElement().addEventListener('click', askBring);
+meCar.getElement().addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); askBring(e); } });
 $('bringNo').onclick = () => { $('bring').hidden = true; };
 $('bringYes').onclick = () => { $('bring').hidden = true; if (race?.state !== 'racing') return; race.bringRed(); draw('redRoute', null); hud(); };
 function status() {
   if (!race) return rec.state === 'recording' ? '' : rec.last ? 'Pronto. A gravação começa quando arrancares.' : 'À procura do GPS…';
+  if (race.state === 'arriving') return race.redLeft && race.redLeft <= 10 ? 'Chegaste! O vermelho está quase…' : 'Chegaste!';
   if (race.waiting) return 'O vermelho está à tua espera';
   if (race.far) return dir === 'back' ? 'Vai até ao ponto de chegada para começar o regresso' : 'Vai até ao início da viagem gravada para começar';
-  if (race.ghost && race.me.off) return 'Fora do trajeto gravado. O vermelho continua.';
   if (race.paused) return 'Em pausa';
   if (race.state === 'armed') return sim ? 'A arrancar…' : race.lastFix ? 'Pronto. A corrida começa quando arrancares.' : 'À procura do GPS…';
-  if (race.me.off) return 'Saíste do trajeto. A calcular outro caminho…';
+  if (race.me.off) return rerouter.failed ? 'Sem rede para calcular outro caminho. A tentar de novo…' : 'Novo caminho a ser calculado…';
   if (race.fixAge > 6 && !sim) return 'Sem sinal de GPS';
   if (race.held && !race.ghost && race.mirrorStops) return 'Parados';
   if (race.red.finishedAt != null) return 'O vermelho já chegou';
@@ -297,7 +327,7 @@ function hud() {
   $('gapText').textContent = even ? 'Lado a lado' : `${g.seconds > 0 ? 'Vais à frente' : 'Vermelho à frente'}`;
   const d = Math.abs(g.metres);
   if (!even && d >= 10) $('gapText').textContent += Math.sign(g.metres) === Math.sign(g.seconds) ? `, ${metres(d)}` : '';
-  const l = me.route.limitAt(me.s); $('limit').textContent = l.limit ?? ''; $('limit').className = l.limit == null ? 'none' : l.known ? '' : 'guess';
+  const l = me.route.limitAt(me.s); $('limit').textContent = l.limit ?? ''; $('limit').ariaLabel = l.limit == null ? 'Limite desconhecido' : `Limite: ${l.limit}${l.known ? '' : ', aproximado'}`; $('limit').className = l.limit == null ? 'none' : l.known ? '' : 'guess';
   if (race.ghost && me.off && !race.waiting) { $('hud').className = 'panel'; $('gapTime').textContent = '–'; $('gapText').textContent = 'Diferença em espera'; }
   $('mySpeed').textContent = Math.round(me.v * 3.6); $('redSpeed').textContent = Math.round(red.finishedAt == null ? red.v * 3.6 : 0); $('myEta').textContent = mins(race.timeLeft()); $('penalty').textContent = race.penalty < 60 ? `${Math.round(race.penalty)} s` : clock(race.penalty);
   const total = red.route.length, pct = left => `${Math.min(100, Math.max(0, 100 * (1 - left / total)))}%`;
@@ -329,14 +359,19 @@ function moveCamera(dt) {
   map.jumpTo({ center: lngLat(center), bearing: camera.h, zoom: camera.zoom, padding: shownPads });
   map.redraw();   // desenha já, para o mapa e os carros mudarem na mesma imagem
 }
-async function reroute() {
-  if (race.ghost || rerouting || !race.me.off || Date.now() < (reroute.next || 0)) return;
-  rerouting = 1; reroute.next = Date.now() + 15000; const current = race;
-  try {
-    const r = await planRoute(race.lastFix.p, to, settings.below);
-    if (race === current && race.state === 'racing') { draw('redRoute', race.red.route); race.reroute(r); draw('route', r); }
-  } catch (err) { console.warn('desvio', err.message); }
-  rerouting = 0;
+// Viraste para outra estrada: novo caminho até ao destino, o mais depressa possível.
+const rerouter = new Rerouter((from, heading, to) => planDetour(from, heading, to, settings.below));
+let drawn = null;
+function reroute() {
+  const goal = race.ghost ? race.ghost.route.pos(race.ghost.route.length) : to, found = rerouter.step(race, goal, Date.now());
+  if (found) {
+    const current = race; race.reroute(found.route); saveMap(found.route.grid);
+    found.full.then(r => { const was = drawn === found.route; current.refine(found.route, r); if (was && current.me.route === r) drawn = r; }, () => {});
+  }
+  if (drawn !== race.me.route) {
+    if (drawn) { draw('redRoute', race.red.route === race.me.route ? null : race.red.route); draw('route', race.me.route); }
+    drawn = race.me.route; destPin.setLngLat(lngLat(drawn.pos(drawn.length))).addTo(map);   // o pino fica onde a estrada acaba
+  }
 }
 // Direções dos carros, suavizadas.
 const turned = { me: null, red: null };
@@ -397,7 +432,7 @@ function stopAll() {
 function finish(arrived) {
   if (!race) { stopRecording(); return; }
   if (race.state === 'armed') { stopAll(); reset(); return; }
-  race.finish(arrived);
+  race.finish(arrived || race.nearEnd);
 }
 function showResult() {
   stopAll(); const r = race.result, diff = Math.round(r.red) - Math.round(r.mine);
@@ -405,7 +440,7 @@ function showResult() {
   $('resMe').textContent = r.arrived ? clock(r.mine) : '–'; $('resRed').textContent = r.arrived ? clock(r.red) : '–';
   $('resNote').textContent = `${r.stops === 1 ? '1 paragem' : r.stops + ' paragens'}, ${metres(r.driven)}. ` + (r.penalty >= 1 ? `Tempo de viagem ${clock(r.raw)}, mais ${clock(r.penalty)} de penalização por excesso de velocidade.` : 'Sem penalizações por velocidade.');
   const full = race.ghost && rec && (r.arrived || race.driven >= race.me.route.length * 0.8);
-  unsaved = full ? rec.result(r.arrived && !race.me.off ? { ghost, s: race.me.s } : null) : null;
+  unsaved = full ? rec.result(r.arrived && !race.me.off && !race.detour ? { ghost, s: race.tailS ?? race.me.s } : null) : null;
   $('overwrite').hidden = !full; $('overwrite').disabled = false; if (full) $('overwrite').textContent = dir === 'go' ? `Gravar por cima de «${trip.name}»` : trip.back ? `Gravar por cima do regresso de «${trip.name}»` : `Guardar como regresso de «${trip.name}»`;
   body.dataset.screen = 'done';
 }
