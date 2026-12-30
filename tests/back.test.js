@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Route, Ghost, reverseRows } from '../engine.js?v=17';
+import { Route, Ghost, reverseRows } from '../engine.js?v=18';
 import { compare, legalReturn, retime } from '../back.js';
 const at = (x, y) => [40 + y / 111195, -8 + x / 85180];
 const path = pts => { const out = []; for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 20); for (let k = i > 1 ? 1 : 0; k <= n; k++) out.push(at(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)); } return out; };

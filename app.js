@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=17';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=17';
-import { RoadTracker } from './roads.js?v=17';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=17';
-import { Rerouter } from './reroute.js?v=17';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=17';
-import { makeBackup, readBackup, mergeTrips, backupName } from './backup.js?v=17';
-import { listTrips, saveTrip, saveTrips, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=17';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=18';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=18';
+import { RoadTracker } from './roads.js?v=18';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=18';
+import { Rerouter } from './reroute.js?v=18';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=18';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=18';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=18';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -29,7 +29,7 @@ let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=17" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=18" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -153,7 +153,7 @@ function hideHere() {
   hereWatch = null; hereDot.remove(); $('whereAmI').className = '';
 }
 $('whereAmI').onclick = async () => {
-  const b = $('whereAmI'), planning = () => ['plan', 'trips', 'trip', 'settings'].includes(body.dataset.screen);
+  const b = $('whereAmI'), planning = () => ['plan', 'trips', 'trip', 'settings', 'places'].includes(body.dataset.screen);
   if (b.classList.contains('busy')) return;
   b.classList.add('busy');
   try {
@@ -247,10 +247,48 @@ for (const which of ['from', 'to']) searchBox($(which), $('results'), {
   },
 });
 
+// ---- Favoritos ----
+const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let newPlace = null;
+const sayPlace = text => { $('placeNote').textContent = text; };
+function showPlaces() {
+  const all = listPlaces(), naming = !!newPlace;
+  $('placeForm').hidden = !naming; $('placeAdd').hidden = naming; $('placeTo').hidden = !to;
+  $('noPlaces').hidden = naming || all.length > 0; $('placeList').hidden = !all.length;
+  $('placeList').replaceChildren(...all.map(f => {
+    const li = document.createElement('li'), go = document.createElement('button'), del = document.createElement('button');
+    go.textContent = f.name; go.onclick = () => { newPlace = null; body.dataset.screen = 'plan'; showPlan(); setPlace('to', f); };
+    del.className = 'remove'; del.innerHTML = TRASH; del.ariaLabel = `Apagar ${f.name}`;
+    del.onclick = () => {   // o segundo toque confirma
+      if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Apagar?'; del.ariaLabel = `Confirmar: apagar ${f.name}`; setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.innerHTML = TRASH; del.ariaLabel = `Apagar ${f.name}`; } }, 4000); return; }
+      savePlaces(listPlaces().filter(x => x.id !== f.id)); showPlaces(); sayPlace(`«${f.name}» apagado.`);
+    };
+    li.append(go, del); return li;
+  }));
+}
+function namePlace(p, name) { newPlace = { p }; sayPlace(''); showPlaces(); $('placeName').value = name; $('placeName').focus(); }
+$('openPlaces').onclick = () => { newPlace = null; $('results').hidden = true; body.dataset.screen = 'places'; showPlaces(); sayPlace(''); };
+$('placeTo').onclick = () => { const name = $('to').value.trim(); namePlace(to, name === 'Ponto no mapa' ? '' : name.slice(0, 40)); };
+$('placeHere').onclick = async () => {
+  sayPlace('À procura da tua posição…');
+  try { const p = await locate(); if (body.dataset.screen === 'places') namePlace(p, ''); } catch { sayPlace('Não consigo saber onde estás. Autoriza a localização.'); }
+};
+$('placeCancel').onclick = () => { newPlace = null; showPlaces(); };
+$('placeSave').onclick = () => {
+  const name = $('placeName').value.trim(); if (!newPlace) return;
+  if (!name) { sayPlace('Dá um nome ao sítio.'); $('placeName').focus(); return; }
+  // Guardar outra vez o mesmo sítio só lhe muda o nome.
+  const all = listPlaces(), same = all.find(f => dist(f.p, newPlace.p) < 15), place = { id: same?.id ?? String(Date.now()), name, p: newPlace.p.map(x => Math.round(x * 1e6) / 1e6) };
+  if (!savePlaces(same ? all.map(f => f === same ? place : f) : [...all, place])) { sayPlace('Sem espaço para guardar o favorito.'); return; }
+  navigator.storage?.persist?.().catch(() => {});
+  newPlace = null; $('placeName').blur(); showPlaces(); sayPlace(same && same.name !== name ? `«${same.name}» passou a chamar-se «${name}».` : `«${name}» guardado neste iPhone.`);
+};
+$('placeName').onkeydown = e => { if (e.key === 'Enter') $('placeSave').click(); };
+
 // ---- Casa ----
 const sayHome = text => { $('homeHint').textContent = text; };
 function setHome(name, p) { $('home').blur(); changeSettings({ home: p && { name, p } }); sayHome(p ? 'Casa guardada neste iPhone.' : HOME_HINT); }
-const HOME_HINT = 'Depois basta carregar em «Casa», ao lado do destino.';
+const HOME_HINT = 'Depois basta carregar na casinha, ao lado do destino.';
 searchBox($('home'), $('homeResults'), {
   pick: f => setHome([f.name, f.detail.split(', ')[0]].filter(Boolean).join(', '), f.p),
   say: text => sayHome(text && text.replace(' ou mantém o dedo no mapa', ' ou usa a tua posição quando estiveres em casa')),
@@ -278,12 +316,13 @@ function showSettings() {
 function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); document.documentElement.dataset.cars = settings.cars; showSettings(); }
 $('openSettings').onclick = () => { showSettings(); sayBackup(BACKUP_HINT); $('homeResults').hidden = true; sayHome(HOME_HINT); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
 // ---- Cópia de segurança ----
-const BACKUP_HINT = 'Um ficheiro com as viagens, a casa e as opções. Mostra a tua morada e os teus trajetos a quem o abrir.';
+const BACKUP_HINT = 'Um ficheiro com as viagens, os favoritos, a casa e as opções. Mostra a tua morada e os teus trajetos a quem o abrir.';
 const sayBackup = text => { $('backupNote').textContent = text; };
+const placeCount = n => n === 1 ? '1 favorito' : `${n} favoritos`;
 const tripCount = n => n === 1 ? '1 viagem' : `${n} viagens`;
 $('backup').onclick = async () => {
-  const trips = listTrips(), file = new File([makeBackup(settings, trips)], backupName(), { type: 'application/json' });
-  const what = `Cópia com ${tripCount(trips.length)}${settings.home ? ' e a casa' : ''}.`;
+  const trips = listTrips(), places = listPlaces(), file = new File([makeBackup(settings, trips, places)], backupName(), { type: 'application/json' });
+  const what = `Cópia com ${tripCount(trips.length)}, ${placeCount(places.length)}${settings.home ? ' e a casa' : ''}.`;
   const check = `${what} Confirma na app Ficheiros que «${file.name}» lá está antes de removeres o OutRun.`;
   if (navigator.canShare?.({ files: [file] })) {
     try { sayBackup(`${what} Escolhe «Guardar em Ficheiros».`); await navigator.share({ files: [file] }); sayBackup(check); return; }
@@ -302,12 +341,12 @@ $('restoreFile').onchange = async e => {
       try { makeGhost(t, 'go'); makeGhost(t, 'back'); return t; }
       catch { const { limits, snap, legal, ...rest } = t; if (rest.back) rest.back = { rows: t.back.rows, date: t.back.date }; return rest; }
     });
-    const bad = copy.bad + copy.trips.length - sound.length, { trips, added } = mergeTrips(listTrips(), sound);
-    if (!saveTrips(trips)) { sayBackup('Sem espaço para repor a cópia. Não mudei nada.'); return; }
+    const bad = copy.bad + copy.trips.length - sound.length, { trips, added } = mergeTrips(listTrips(), sound), before = listPlaces(), places = mergePlaces(before, copy.places), extra = places.length - before.length;
+    if (!savePlaces(places) || !saveTrips(trips)) { savePlaces(before); sayBackup('Sem espaço para repor a cópia. Não mudei nada.'); return; }
     changeSettings(copy.settings); if (copy.settings.theme) setTheme(copy.settings.theme);
     if (route) { route = route.withBelow(settings.below); planTimes(); }
     if (copy.settings.home) sayHome('Casa guardada neste iPhone.');
-    sayBackup(`Cópia reposta: ${added ? `${tripCount(added)} de volta` : 'nenhuma viagem nova'}${copy.settings.home ? ', a casa' : ''} e as opções.${bad ? ` ${tripCount(bad)} do ficheiro não se ${bad === 1 ? 'conseguiu' : 'conseguiram'} ler.` : ''}`);
+    sayBackup(`Cópia reposta: ${added ? `${tripCount(added)} de volta` : 'nenhuma viagem nova'}${extra ? `, ${placeCount(extra)}` : ''}${copy.settings.home ? ', a casa' : ''} e as opções.${bad ? ` ${tripCount(bad)} do ficheiro não se ${bad === 1 ? 'conseguiu' : 'conseguiram'} ler.` : ''}`);
   } catch (err) { console.warn('cópia', err); sayBackup(/cópia/.test(err.message) ? err.message : 'Não consegui ler esse ficheiro. Não mudei nada.'); }
 };
 $('belowLess').onclick = () => changeSettings({ below: Math.max(0, settings.below - 5) });

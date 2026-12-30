@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBackup, readBackup, mergeTrips, backupName } from '../backup.js';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from '../backup.js';
 const rows = [[0, 40.6, -8.6], [5, 40.601, -8.6], [9, 40.603, -8.601]];
 const trip = (id, date, more = {}) => ({ id, name: 'Trabalho ' + id, date, duration: 9, length: 340, rows, ...more });
 const settings = { below: 15, mirrorStops: false, saveMap: true, cars: 'alfa', theme: 'dark', home: { name: 'Teste', p: [40.6, -8.6] } };
 
 test('guardar e repor devolve tudo igual', () => {
   const trips = [trip('b', 20, { back: { rows, date: 30, limits: [[50, 1]] }, limits: [[50, 1], null], snap: [[40.6, -8.6]] }), trip('a', 10)];
-  const got = readBackup(makeBackup(settings, trips));
-  assert.deepEqual(got, { settings, trips, bad: 0 });
+  const places = [{ id: '1', name: 'Ginásio', p: [40.6, -8.6] }], got = readBackup(makeBackup(settings, trips, places));
+  assert.deepEqual(got, { settings, trips, places, bad: 0 });
   assert.deepEqual(mergeTrips([], got.trips), { trips, added: 2 });
 });
 test('repor não apaga nem envelhece o que já cá está', () => {
@@ -25,3 +25,9 @@ test('recusa ficheiros errados e deixa de fora viagens estragadas', () => {
   assert.deepEqual(got.settings, {}); assert.equal(got.bad, 4); assert.deepEqual(got.trips.map(t => t.id), ['ok']);
 });
 test('nome do ficheiro', () => assert.equal(backupName(new Date(2026, 0, 5)), 'OutRun-copia-2026-01-05.json'));
+test('favoritos: cópias antigas sem eles, estragados de fora e sem repetidos', () => {
+  assert.deepEqual(readBackup('{"app":"OutRun","format":1,"trips":[]}').places, []);
+  const a = { id: '1', name: 'Ginásio', p: [40.6, -8.6] }, b = { id: '2', name: 'Praia', p: [40.7, -8.7] };
+  assert.deepEqual(readBackup(makeBackup({}, [], [a, null, { id: '3', name: 'x', p: [999, 0] }, { id: 4 }])).places, [a]);
+  const mine = [{ ...a, name: 'Ginásio novo' }]; assert.deepEqual(mergePlaces(mine, [a, b, { ...b, id: '9' }]), [mine[0], b]);
+});

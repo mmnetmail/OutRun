@@ -5,6 +5,8 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 
 export const readSettings = () => ({ below: 10, mirrorStops: true, saveMap: true, cars: 'normal', ...read('outrun.settings', {}) });
 export const saveSettings = s => write('outrun.settings', s);
+export const listPlaces = () => read('outrun.places', []);
+export const savePlaces = all => write('outrun.places', all);
 export const listTrips = () => read(KEY, []);
 export function saveTrip(trip) {
   const all = listTrips(), i = all.findIndex(t => t.id === trip.id);

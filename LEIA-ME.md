@@ -35,7 +35,8 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 ## Mapa
 
 - Na partida o mapa está muito perto e os carros aparecem 4x maiores. À medida que se separam, mapa e carros encolhem para caberem os dois, nunca abaixo do tamanho normal. A gravar, encolhem com a velocidade.
-- **Casa**: define-se a morada nas opções (ou «Estou em casa: usar a minha posição»). O botão Casa, no destino, traça o caminho para lá a partir de onde estiveres. A morada fica guardada só no iPhone; para a procurar e calcular o caminho, é enviada aos serviços de pesquisa e trajetos.
+- **Casa**: define-se a morada nas opções (ou «Estou em casa: usar a minha posição»). O botão com a casa, ao lado do destino, traça o caminho para lá a partir de onde estiveres. A morada fica guardada só no iPhone; para a procurar e calcular o caminho, é enviada aos serviços de pesquisa e trajetos.
+- **Favoritos** (a estrela, ao lado do destino): guarda o destino escolhido ou a tua posição com um nome; tocar num favorito traça o caminho para lá. Ficam só no iPhone e vão na cópia de segurança. Guardar outra vez o mesmo sítio muda-lhe o nome.
 - Manter o dedo meio segundo no mapa marca o destino. Com um destino escolhido, um toque no mapa apaga-o, com o trajeto; sem destino, o toque fecha o menu.
 - O mapa do trajeto fica guardado no iPhone (opção na roda dentada). De Aveiro a Viseu são cerca de 2 MB.
 - O botão do trajeto, por baixo do da localização, enquadra o trajeto escolhido. Durante uma corrida fica por baixo do painel e mostra o trajeto inteiro, com o norte para cima e os dois carros no sítio onde vão. Um toque no mapa volta à vista normal.
@@ -47,7 +48,7 @@ Segue as regras de desenho e acessibilidade de https://github.com/twostraws/swif
 
 ## Cópia de segurança
 
-Nas opções, **Guardar cópia** cria um ficheiro `OutRun-copia-AAAA-MM-DD.json` com as viagens, a casa e as opções, para guardar na app Ficheiros. **Repor cópia** junta-o ao que já existe: não apaga viagens e, se a mesma existir nos dois lados, fica a mais recente. As opções e a casa passam a ser as do ficheiro. Serve para remover e voltar a adicionar a app ao ecrã principal (por exemplo, para trocar o ícone).
+Nas opções, **Guardar cópia** cria um ficheiro `OutRun-copia-AAAA-MM-DD.json` com as viagens, os favoritos, a casa e as opções, para guardar na app Ficheiros. **Repor cópia** junta-o ao que já existe: não apaga viagens e, se a mesma existir nos dois lados, fica a mais recente. As opções e a casa passam a ser as do ficheiro. Serve para remover e voltar a adicionar a app ao ecrã principal (por exemplo, para trocar o ícone).
 
 ## Limitações
 
