@@ -26,14 +26,14 @@ html, body { height: 100%; overscroll-behavior: none; -webkit-tap-highlight-colo
 [data-kind=bike] :is(#dotMe, .swatch.me) { background: var(--red); } [data-kind=bike] :is(#dotRed, .swatch.red) { background: #111417; } [data-kind=bike] #dotRed { border-color: #fff; } [data-kind=bike] .swatch.red { box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px var(--soft); }
 .stats b { font-size: 1.18rem; } #rec .stats { display: flex; justify-content: space-between; font-size: 1rem; }
 #dotRed { border-radius: 3px; transform: rotate(45deg) scale(.85); }   /* forma diferente, para não depender só da cor */
-/* Todas as janelas deixam ver o mapa; as letras e as linhas ficam mais fortes para se lerem. */
-.panel { background: color-mix(in srgb, var(--bg) 50%, transparent); }
-:is(.sheet, #bring) { --fill: #15191d17; text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg); --soft: #333b42; --line: #15191d2e; --danger: #a01210; }
-[data-theme=dark] :is(.sheet, #bring) { --fill: #f2f4f521; --soft: #d3d9de; --line: #f2f4f52e; --danger: #ff9a94; }
+/* Todas as janelas deixam ver o mapa, a não ser que se desligue nas opções (data-solid); as letras e as linhas ficam mais fortes para se lerem. */
+:root:not([data-solid]) .panel { background: color-mix(in srgb, var(--bg) 50%, transparent); }
+:root:not([data-solid]) :is(.sheet, #bring) { --fill: #15191d17; text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg); --soft: #333b42; --line: #15191d2e; --danger: #a01210; }
+:root[data-theme=dark]:not([data-solid]) :is(.sheet, #bring) { --fill: #f2f4f521; --soft: #d3d9de; --line: #f2f4f52e; --danger: #ff9a94; }
 :is(.sheet, #bring) :is(.primary, [aria-pressed=true]) { text-shadow: none; } .group > .row { background: none; }
 body:has(#bring:not([hidden])) #controls { visibility: hidden; }   /* senão viam-se os botões por trás da pergunta */
 #hud .track { background: color-mix(in srgb, var(--ink) 30%, transparent); }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .panel { background: var(--bg); } :is(.sheet, #bring) { --fill: #eef0f1; --line: #8b949b; } [data-theme=dark] :is(.sheet, #bring) { --fill: #2a3035; --line: #7d878f; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root:not([data-solid]) .panel { background: var(--bg); } :root:not([data-solid]) :is(.sheet, #bring) { --fill: #eef0f1; --line: #8b949b; } :root[data-theme=dark]:not([data-solid]) :is(.sheet, #bring) { --fill: #2a3035; --line: #7d878f; } }
 #notice { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 56px + var(--controls, 104px)); background: #15191d; color: #fff; padding: 10px 16px; border-radius: var(--round); width: max-content; max-width: calc(100vw - 32px); text-align: center; font-weight: 600; }
 body:not([data-screen=race]) #notice { max-width: calc(100vw - 148px); bottom: auto; top: calc(env(safe-area-inset-top) + 14px); }
 #controls { position: fixed; z-index: 2; bottom: calc(env(safe-area-inset-bottom) + 42px); left: 10px; right: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }

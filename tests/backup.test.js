@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from '../backup.js';
 const rows = [[0, 40.6, -8.6], [5, 40.601, -8.6], [9, 40.603, -8.601]];
 const trip = (id, date, more = {}) => ({ id, name: 'Trabalho ' + id, date, duration: 9, length: 340, rows, ...more });
-const settings = { below: 15, mirrorStops: false, saveMap: true, cars: 'alfa', theme: 'dark', home: { name: 'Teste', p: [40.6, -8.6] } };
+const settings = { below: 15, mirrorStops: false, saveMap: true, glass: false, cars: 'alfa', theme: 'dark', home: { name: 'Teste', p: [40.6, -8.6] } };
 
 test('guardar e repor devolve tudo igual', () => {
   const trips = [trip('b', 20, { back: { rows, date: 30, limits: [[50, 1]] }, limits: [[50, 1], null], snap: [[40.6, -8.6]] }), trip('a', 10)];
