@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=26';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=26';
-import { RoadTracker } from './roads.js?v=26';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=26';
-import { Rerouter } from './reroute.js?v=26';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=26';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=26';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=26';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=27';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=27';
+import { RoadTracker } from './roads.js?v=27';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=27';
+import { Rerouter } from './reroute.js?v=27';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=27';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=27';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=27';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -43,7 +43,7 @@ const rivalColor = () => model().bike ? '#111417' : '#d8231f';
 function showModel() {
   document.documentElement.dataset.cars = settings.cars; const { files, bike } = model();
   document.documentElement.dataset.kind = bike ? 'bike' : 'car';
-  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=26`; });
+  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=27`; });
   const mine = meCar.getElement().querySelector(files ? 'img' : 'svg').cloneNode(true); $('myModel').replaceChildren(mine);   // miniatura ao lado das opções
   if (map.getLayer('redRoute')) map.setPaintProperty('redRoute', 'line-color', rivalColor());
 }

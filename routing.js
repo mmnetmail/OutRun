@@ -1,5 +1,5 @@
-import { Route, decodePolyline, edgeLimit } from './engine.js?v=26';
-import { legalReturn, retime } from './back.js?v=26';
+import { Route, decodePolyline, edgeLimit } from './engine.js?v=27';
+import { legalReturn, retime } from './back.js?v=27';
 const VALHALLA = 'https://valhalla1.openstreetmap.de', PHOTON = 'https://photon.komoot.io';
 
 async function getJSON(url, body, ms = 30000) {
