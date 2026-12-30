@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=22';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=22';
-import { RoadTracker } from './roads.js?v=22';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=22';
-import { Rerouter } from './reroute.js?v=22';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=22';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=22';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=22';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=23';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=23';
+import { RoadTracker } from './roads.js?v=23';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=23';
+import { Rerouter } from './reroute.js?v=23';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=23';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=23';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=23';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -43,7 +43,8 @@ const rivalColor = () => model().bike ? '#111417' : '#d8231f';
 function showModel() {
   document.documentElement.dataset.cars = settings.cars; const { files, bike } = model();
   document.documentElement.dataset.kind = bike ? 'bike' : 'car';
-  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=22`; });
+  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=23`; });
+  const mine = meCar.getElement().querySelector(files ? 'img' : 'svg').cloneNode(true); $('myModel').replaceChildren(mine);   // miniatura ao lado das opções
   if (map.getLayer('redRoute')) map.setPaintProperty('redRoute', 'line-color', rivalColor());
 }
 showModel();
@@ -392,7 +393,7 @@ function start(mode, simulated) {
   sim = simulated ? new SimDriver(race.me.route) : null; body.dataset.mode = mode;
   rate = 1; $('simRate').textContent = '1×'; $('simStop').textContent = 'Simular paragem'; $('pause').textContent = 'Pausa';
   body.classList.toggle('simulated', simulated); body.dataset.screen = 'race';
-  camera = null; setWide(false); wide = 0; endArmed = 0; rerouter.reset(); drawn = null;
+  camera = null; setWide(false); wide = 0; armEnd(false); rerouter.reset(); drawn = null;
   if (race) { redCar.setLngLat(lngLat(race.red.route.pos(0))).addTo(map); meCar.setLngLat(lngLat(race.me.p)).addTo(map); }
   else { draw('route', null); destPin.remove(); }
   keepAwake(); lastFrame = performance.now(); requestAnimationFrame(frame);
@@ -723,9 +724,14 @@ if (draft && isGood(draft)) { askName(draft); notice('Tinhas uma gravação por 
 $('simRate').onclick = () => { rate = { 1: 5, 5: 20, 20: 1 }[rate]; $('simRate').textContent = rate + '×'; };
 $('simStop').onclick = () => { sim.manualStop = !sim.manualStop; $('simStop').textContent = sim.manualStop ? 'Arrancar' : 'Simular paragem'; };
 $('pause').onclick = () => { race.setPaused(!race.paused); $('pause').textContent = race.paused ? 'Continuar' : 'Pausa'; };
+// O primeiro toque pede confirmação, a vermelho; ao fim de 4 segundos volta ao normal.
+function armEnd(on) {
+  clearTimeout(endArmed); endArmed = on ? setTimeout(armEnd, 4000, false) : 0;
+  $('end').textContent = on ? 'Confirmar' : 'Terminar'; $('end').classList.toggle('confirm', on);
+}
 $('end').onclick = () => {
-  if (Date.now() - endArmed > 4000) { endArmed = Date.now(); $('end').textContent = 'Confirmar'; setTimeout(() => $('end').textContent = 'Terminar', 4000); return; }
-  endArmed = 0; $('end').textContent = 'Terminar'; finish(false);
+  if (!endArmed) { armEnd(true); return; }
+  armEnd(false); finish(false);
 };
 
 

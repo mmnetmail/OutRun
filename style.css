@@ -37,7 +37,7 @@ button { -webkit-user-select: none; user-select: none; font: inherit; font-weigh
 button:active { opacity: .7; } .danger { color: var(--danger); }
 button:has(> .icon, > .recdot) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .icon { width: 1.2em; height: 1.2em; flex: none; } .icon.big { width: 3rem; height: 3rem; color: var(--soft); }
-#controls button { min-width: 5.5rem; background: var(--bg); box-shadow: 0 1px 6px #0003; }
+#controls button { min-width: 5.5rem; background: var(--bg); box-shadow: 0 1px 6px #0003; } #controls #end.confirm { background: #c8201c; color: #fff; }
 button:focus-visible, input:focus-visible, label:has(:focus-visible) { outline: 3px solid #2f7de1; outline-offset: 2px; }
 .primary { background: #c8201c; color: #fff; } .text { background: none; color: var(--danger); padding: 6px 8px; margin-right: -8px; }
 .sheet { bottom: calc(env(safe-area-inset-bottom) + 10px); padding: var(--pad); max-height: calc(100dvh - 90px - env(safe-area-inset-top)); overflow: auto; overscroll-behavior: contain; }
@@ -62,7 +62,7 @@ small { display: block; font-size: .88rem; font-weight: 400; color: var(--soft);
 #hint { color: var(--soft); font-size: .88rem; margin: 10px 12px 0; }
 .eta { margin: 12px 0; display: flex; align-items: baseline; gap: 10px; color: var(--soft); } .eta strong { white-space: nowrap; font-size: 1.9rem; color: var(--ink); }
 .title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; } .title h1 { margin: 0; }
-#openSettings { width: var(--tap); padding: 0; display: grid; place-items: center; background: none; margin-right: -8px; }
+#openSettings { flex: none; min-width: var(--tap); padding: 0 9px 0 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; background: none; margin-right: -8px; }
 .option { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; min-height: 56px; padding: 4px 12px; } .option > span { flex: 1 1 5.6rem; }
 .stepper { display: flex; align-items: center; } .stepper button { width: 44px; padding: 0; font-size: 1.4rem; background: var(--bg); } .stepper output { width: 4rem; text-align: center; font-variant-numeric: tabular-nums; }
 .map-save { margin-top: 4px; }

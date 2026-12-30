@@ -24,7 +24,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 - A corrida só começa quando arrancas. Os dois carros partem lado a lado.
 - Nas opções (roda dentada) escolhes quantos km/h o adversário anda abaixo do limite (10 por omissão) e se para quando tu paras. Não para em semáforos; só abranda em curvas apertadas e rotundas.
-- Também nas opções, «Modelo» escolhe um de três: Normal, Alfa Romeo 147 (`alfa147-*.webp`) ou Virago XV250 com condutor (`virago-piloto-*.webp`). Nos carros, o teu é o cinzento e o do adversário é o vermelho; nas motas, a tua é a vermelha e a do adversário é a preta.
+- Também nas opções (a miniatura ao lado da roda dentada mostra o teu), «Modelo» escolhe um de três: Normal, Alfa Romeo 147 (`alfa147-*.webp`) ou Virago XV250 com condutor (`virago-piloto-*.webp`). Nos carros, o teu é o cinzento e o do adversário é o vermelho; nas motas, a tua é a vermelha e a do adversário é a preta.
 - O tempo ganho acima do limite (com 3 km/h de tolerância) é devolvido como penalização.
 - Se virares para outra estrada, o teu caminho é recalculado em poucos segundos, no sentido em que vais; o adversário mantém o dele e a diferença passa a comparar o que falta a cada um. Sem rede, volta a tentar.
 - A corrida acaba quando chegas ao pino. Se o adversário estiver a 10 segundos ou menos, espera-se por ele; se estiver mais longe, o tempo dele é calculado. Se estacionares a poucos metros do pino, conta a hora a que paraste.
