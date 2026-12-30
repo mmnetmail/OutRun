@@ -73,6 +73,7 @@ input[type=radio] { appearance: none; -webkit-appearance: none; flex: none; widt
 input[type=radio]:checked { border-color: #1f8a4c; background: #1f8a4c; } input[type=radio]:checked::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid #fff; border-width: 0 2.500px 2.500px 0; transform: rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; } }
 @media (prefers-contrast: more) { :root { --soft:#3b4248; --line:#8b949b; } :root[data-theme=dark] { --soft:#d3d9de; --line:#7d878f; } .panel, #controls button, .group { outline: 1px solid var(--line); } }
+#placeList .blink { animation: blink .45s ease-in-out; } #placeList .blink button { opacity: 1; } @keyframes blink { 50% { background: #2f7de1; opacity: .35; } }
 #places { cursor: pointer; }   /* sem isto, o Safari do iPhone não avisa dos toques no título e no fundo */
 #placeList { margin-bottom: 8px; } #placeList li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; border-bottom: 1px solid var(--line); } #placeList li:last-child { border: 0; } #placeList button { border: 0; min-height: 52px; overflow-wrap: anywhere; } #placeList li { position: relative; -webkit-touch-callout: none; } #placeList .grip { width: 52px; padding: 0; display: grid; place-items: center; color: var(--soft); touch-action: none; cursor: grab; }
 #placeList:not(.editing) :is(.grip, .remove) { display: none; } #placeList .remove { width: auto; min-width: 48px; padding: 0 12px; color: var(--danger); text-align: center; font-size: .88rem; }

@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=25';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=25';
-import { RoadTracker } from './roads.js?v=25';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=25';
-import { Rerouter } from './reroute.js?v=25';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=25';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=25';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=25';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=26';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=26';
+import { RoadTracker } from './roads.js?v=26';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=26';
+import { Rerouter } from './reroute.js?v=26';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=26';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=26';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=26';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -43,7 +43,7 @@ const rivalColor = () => model().bike ? '#111417' : '#d8231f';
 function showModel() {
   document.documentElement.dataset.cars = settings.cars; const { files, bike } = model();
   document.documentElement.dataset.kind = bike ? 'bike' : 'car';
-  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=25`; });
+  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=26`; });
   const mine = meCar.getElement().querySelector(files ? 'img' : 'svg').cloneNode(true); $('myModel').replaceChildren(mine);   // miniatura ao lado das opções
   if (map.getLayer('redRoute')) map.setPaintProperty('redRoute', 'line-color', rivalColor());
 }
@@ -300,9 +300,11 @@ function showPlaces() {
 const HOLD_EDIT = 1000, editing = () => $('placeList').classList.contains('editing');
 const hintPlaces = () => sayPlace(!listPlaces().length ? '' : editing() ? EDIT_HINT : PLACES_HINT);
 function editPlaces(on) { if (on === editing()) return; $('placeList').classList.toggle('editing', on); if (!on) showPlaces(); hintPlaces(); }
+// Pisca uma vez, para se perceber que o segundo já passou.
+function blink(li) { li.classList.add('blink'); li.onanimationend = () => li.classList.remove('blink'); }
 function holdToEdit(go) {
   let timer = 0, at = null; const stop = () => clearTimeout(timer);
-  go.onpointerdown = e => { if (!e.isPrimary || e.button) return; at = e; stop(); timer = setTimeout(editPlaces, HOLD_EDIT, true); };
+  go.onpointerdown = e => { if (!e.isPrimary || e.button) return; at = e; stop(); timer = setTimeout(() => { if (editing()) return; editPlaces(true); blink(go.parentElement); }, HOLD_EDIT); };
   go.onpointermove = e => { if (at && Math.hypot(e.clientX - at.clientX, e.clientY - at.clientY) > 10) stop(); };
   go.onpointerup = go.onpointercancel = go.onpointerleave = stop;
   go.oncontextmenu = e => e.preventDefault();
