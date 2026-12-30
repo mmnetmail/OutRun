@@ -7,16 +7,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="15">
-<link rel="apple-touch-icon" href="icon-180.png?v=15">
-<link rel="manifest" href="manifest.webmanifest?v=15">
+<meta name="version" content="16">
+<link rel="apple-touch-icon" href="icon-180.png?v=16">
+<link rel="manifest" href="manifest.webmanifest?v=16">
 <script>
   // Antes de desenhar: o modo escolhido ou, à falta dele, o do iPhone.
   (() => { let t; try { t = JSON.parse(localStorage.getItem('outrun.settings'))?.theme; } catch {}
     document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
 </script>
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=15">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=16">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -34,6 +34,7 @@
 <button id="menu">Menu</button>
 <button id="whereAmI" aria-label="Mostrar a minha posição"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.500"/><path d="M12 2v3.500M12 18.500V22M2 12h3.500M18.500 12H22"/></g><circle cx="12" cy="12" r="2.600" fill="currentColor"/></svg></button>
 <button id="theme"><svg class="sun" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="4.500" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M4.900 19.100l2.100-2.100M17 7l2.100-2.100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="moon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" fill="currentColor"/></svg></button>
+<button id="wide" aria-pressed="false" aria-label="Ver o trajeto inteiro"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 16.500V10a3.500 3.500 0 0 1 7 0v4a2.500 2.500 0 0 0 5 0V7.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="6" cy="19" r="2.500" fill="currentColor"/><circle cx="18" cy="5" r="2.500" fill="currentColor"/></svg></button>
 <section id="bring" class="panel" role="alertdialog" aria-labelledby="bringText" hidden>
   <h2 id="bringText">Trazer o carro vermelho para junto de ti?</h2>
   <p class="soft">Ele espera ao teu lado e parte quando voltares à estrada. A diferença e as penalizações recomeçam do zero.</p>
@@ -89,7 +90,7 @@
 
   <h2>Aspeto</h2>
   <div class="group">
-    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=15" alt=""><img src="alfa147-red.webp?v=15" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
+    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=16" alt=""><img src="alfa147-red.webp?v=16" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
   </div>
 
   <h2>Mapa</h2>
@@ -145,7 +146,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=15"></script>
-<script type="module" src="app.js?v=15"></script>
+<script src="vendor/maplibre-gl.js?v=16"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

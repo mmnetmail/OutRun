@@ -38,7 +38,8 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 - **Casa**: define-se a morada nas opções (ou «Estou em casa: usar a minha posição»). O botão Casa, no destino, traça o caminho para lá a partir de onde estiveres. A morada fica guardada só no iPhone; para a procurar e calcular o caminho, é enviada aos serviços de pesquisa e trajetos.
 - Manter o dedo meio segundo no mapa marca o destino. Com um destino escolhido, um toque no mapa apaga-o, com o trajeto; sem destino, o toque fecha o menu.
 - O mapa do trajeto fica guardado no iPhone (opção na roda dentada). De Aveiro a Viseu são cerca de 2 MB.
-- Sol/lua em cima à direita: modo dia ou noite.
+- O botão do trajeto, por baixo do da localização, enquadra o trajeto escolhido. Durante uma corrida fica por baixo do painel e mostra o trajeto inteiro, com o norte para cima e os dois carros no sítio onde vão. Um toque no mapa volta à vista normal.
+- Sol/lua em cima à esquerda: modo dia ou noite.
 
 ## Interface
 

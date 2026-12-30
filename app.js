@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=15';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=15';
-import { RoadTracker } from './roads.js?v=15';
-import { frameBoth, carSize, nearZoom, CLOSE } from './camera.js?v=15';
-import { Rerouter } from './reroute.js?v=15';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=15';
-import { makeBackup, readBackup, mergeTrips, backupName } from './backup.js?v=15';
-import { listTrips, saveTrip, saveTrips, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=15';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=16';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=16';
+import { RoadTracker } from './roads.js?v=16';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=16';
+import { Rerouter } from './reroute.js?v=16';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=16';
+import { makeBackup, readBackup, mergeTrips, backupName } from './backup.js?v=16';
+import { listTrips, saveTrip, saveTrips, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=16';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -29,7 +29,7 @@ let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=15" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=16" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -62,7 +62,7 @@ map.on('style.load', () => {
   }
 });
 const lineData = r => r ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.grid.map(lngLat) } } : { type: 'FeatureCollection', features: [] };
-function draw(id, r) { lines[id] = r; map.getSource(id)?.setData(lineData(r)); }
+function draw(id, r) { lines[id] = r; if (id === 'route') body.classList.toggle('has-route', !!r); map.getSource(id)?.setData(lineData(r)); }
 
 // ---- Dia e noite ----
 function showTheme() { $('theme').setAttribute('aria-label', isDark() ? 'Mudar para o modo dia' : 'Mudar para o modo noite'); }
@@ -99,7 +99,8 @@ for (const type of ['touchmove', 'mousemove']) map.on(type, e => { if (press && 
 for (const type of ['touchend', 'touchcancel', 'mouseup', 'dragstart', 'zoomstart']) map.on(type, release);
 // Um toque no mapa apaga o destino escolhido; se não houver nenhum, fecha o menu aberto.
 map.on('click', () => {
-  if (held || body.dataset.screen === 'race') return;
+  if (body.dataset.screen === 'race') { setWide(false); return; }
+  if (held) return;
   if (body.dataset.screen === 'plan' && to) { clearPlace(); closeMenu(false); notice('Trajeto apagado', 2000); } else closeMenu(true);
 });
 map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
@@ -136,7 +137,7 @@ function freePosition(fix, course, v, dt) {
 function overlap() {
   const a = map.project(redCar.getLngLat()), b = map.project(meCar.getLngLat());
   const el = redCar.getElement(), under = el.classList.contains('under'), length = settings.cars === 'alfa' ? 51 : 43;
-  el.classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < (length + (under ? 2 : -1)) * (camera?.size ?? 1));   // folga, para não piscar
+  el.classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < (length + (under ? 2 : -1)) * (camera?.shown ?? 1));   // folga, para não piscar
 }
 
 // ---- Escolha do trajeto ----
@@ -332,7 +333,7 @@ function start(mode, simulated) {
   sim = simulated ? new SimDriver(race.me.route) : null; body.dataset.mode = mode;
   rate = 1; $('simRate').textContent = '1×'; $('simStop').textContent = 'Parar o cinzento'; $('pause').textContent = 'Pausa';
   body.classList.toggle('simulated', simulated); body.dataset.screen = 'race';
-  camera = null; endArmed = 0; rerouter.reset(); drawn = null;
+  camera = null; setWide(false); wide = 0; endArmed = 0; rerouter.reset(); drawn = null;
   if (race) { redCar.setLngLat(lngLat(race.red.route.pos(0))).addTo(map); meCar.setLngLat(lngLat(race.me.p)).addTo(map); }
   else { draw('route', null); destPin.remove(); }
   keepAwake(); lastFrame = performance.now(); requestAnimationFrame(frame);
@@ -348,7 +349,7 @@ function start(mode, simulated) {
 Object.assign(meCar.getElement(), { role: 'button', tabIndex: 0, ariaLabel: 'O teu carro. Toca para trazer o vermelho para junto de ti' });
 // O aviso fica sempre acima dos botões, tenham eles uma ou mais linhas.
 new ResizeObserver(() => { const h = $('controls').offsetHeight; if (h) document.documentElement.style.setProperty('--controls', h + 'px'); }).observe($('controls'));
-const askBring = e => { e.stopPropagation(); if (race?.state === 'racing' && !race.waiting) { $('bring').hidden = false; $('bringYes').focus({ preventScroll: true }); } };
+const askBring = e => { e.stopPropagation(); if (wideOn) { setWide(false); return; } if (race?.state === 'racing' && !race.waiting) { $('bring').hidden = false; $('bringYes').focus({ preventScroll: true }); } };
 meCar.getElement().addEventListener('click', askBring);
 meCar.getElement().addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); askBring(e); } });
 $('bringNo').onclick = () => { $('bring').hidden = true; };
@@ -389,6 +390,22 @@ function measure() {
   const top = $(race ? 'hud' : 'rec').getBoundingClientRect(), low = $('controls').getBoundingClientRect(), side = innerWidth > innerHeight;
   pads = { top: side ? 40 : top.bottom + 34, bottom: innerHeight - low.top + 34, left: side ? top.right + 34 : 40, right: 40 };
 }
+// Vista do trajeto inteiro, com os dois carros: liga no botão, desliga com um toque no mapa.
+let wideOn = false, wide = 0, wideBox = null;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function setWide(on) { wideOn = on; $('wide').setAttribute('aria-pressed', on); $('wide').ariaLabel = on ? 'Voltar à vista normal' : 'Ver o trajeto inteiro'; }
+$('wide').onclick = () => {
+  if (body.dataset.screen === 'race') { setWide(!wideOn); return; }
+  const r = lines.route, sheet = body.classList.contains('menu-closed') ? 0 : $(body.dataset.screen).offsetHeight;   // antes de partir: enquadra outra vez o trajeto
+  if (r) fit(r.grid, { top: 90, left: 40, right: 76, bottom: Math.min(sheet + 40, innerHeight * 0.65) });
+};
+new ResizeObserver(() => { const h = $('hud').offsetHeight; if (h) document.documentElement.style.setProperty('--hud', h + 'px'); }).observe($('hud'));
+function wholeRoute() {
+  const mine = race.me.route, his = race.red.route;
+  if (wideBox?.mine !== mine || wideBox.his !== his) wideBox = { mine, his, box: boundsOf(his === mine ? [] : his.grid, boundsOf(mine.grid)) };
+  const area = { width: innerWidth - shownPads.left - shownPads.right - 36, height: innerHeight - shownPads.top - shownPads.bottom - 20 };
+  return { ...frameAll(boundsOf([meShown, redShown], wideBox.box), area, NORMAL), h: 0 };
+}
 // O mapa segue a direção do cinzento e afasta-se o necessário para o vermelho nunca sair do ecrã.
 function moveCamera(dt) {
   if (!pads) measure();
@@ -403,8 +420,14 @@ function moveCamera(dt) {
   const fitZoom = frameBoth(me, red, camera.h, area, CLOSE).zoom, { zoom, center } = frameBoth(me, red, camera.h, area, near);
   // Aproxima devagar; afasta logo que seja preciso.
   camera.zoom = Math.min(fitZoom, camera.zoom + (zoom - camera.zoom) * (camera.zoom === 99 ? 1 : 1 - Math.exp(-dt * 1.2)));
-  camera.size = carSize(camera.zoom); document.documentElement.style.setProperty('--car', camera.size.toFixed(3));
-  map.jumpTo({ center: lngLat(center), bearing: camera.h, zoom: camera.zoom, padding: shownPads });
+  camera.size = carSize(camera.zoom);
+  let view = { zoom: camera.zoom, center, h: camera.h }, room = shownPads;
+  wide = calm.matches ? +wideOn : Math.min(1, Math.max(0, wide + (wideOn ? dt : -dt) / 0.7));
+  if (race && wide) {   // à direita, espaço para o botão não tapar o trajeto
+    const w = wide * wide * (3 - 2 * wide); view = between(view, wholeRoute(), w); room = { ...shownPads, right: shownPads.right + 36 * w };
+  }
+  camera.shown = carSize(view.zoom); document.documentElement.style.setProperty('--car', camera.shown.toFixed(3));
+  map.jumpTo({ center: lngLat(view.center), bearing: view.h, zoom: view.zoom, padding: room });
   map.redraw();   // desenha já, para o mapa e os carros mudarem na mesma imagem
 }
 // Viraste para outra estrada: novo caminho até ao destino, o mais depressa possível.
