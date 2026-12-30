@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=19';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=19';
-import { RoadTracker } from './roads.js?v=19';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=19';
-import { Rerouter } from './reroute.js?v=19';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=19';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=19';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=19';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=20';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=20';
+import { RoadTracker } from './roads.js?v=20';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=20';
+import { Rerouter } from './reroute.js?v=20';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=20';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=20';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=20';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -22,17 +22,25 @@ const map = new maplibregl.Map({
 });
 const lngLat = p => [p[1], p[0]], tracker = new RoadTracker();
 const settings = readSettings();
-document.documentElement.dataset.cars = settings.cars;   // carros normais ou Alfa Romeo 147
+// Modelos à escolha: o normal é desenhado; os outros são imagens. length é o comprimento no mapa, em píxeis.
+const MODELS = { normal: { length: 44 }, alfa: { file: 'alfa147', length: 52 }, virago: { file: 'virago', length: 68 } };
+const model = () => MODELS[settings.cars] ?? MODELS.normal, halfCar = () => Math.max(26, model().length / 2);
 let here = null, from = null, to = null, route = null, planId = 0;
 let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown = null, sim = null, rate = 1, watchId = null, wake = null, lastFrame = 0, endArmed = 0, camera = null;
 
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=19" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img alt="" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
+function showModel() {
+  document.documentElement.dataset.cars = settings.cars; const { file } = model();
+  if (file) for (const [m, who] of [[meCar, 'me'], [redCar, 'red']]) m.getElement().querySelector('img').src = `${file}-${who}.webp?v=20`;
+}
+showModel();
+document.querySelector('.models.drawn').append(...[meCar, redCar].map(m => m.getElement().querySelector('svg').cloneNode(true)));
 const destPin = new maplibregl.Marker({ color: '#15191d' });
 
 function notice(text, ms = 0) {
@@ -136,7 +144,7 @@ function freePosition(fix, course, v, dt) {
 // Quando os carros se tocam no ecrã, o vermelho fica transparente e o cinzento passa por cima.
 function overlap() {
   const a = map.project(redCar.getLngLat()), b = map.project(meCar.getLngLat());
-  const el = redCar.getElement(), under = el.classList.contains('under'), length = settings.cars === 'alfa' ? 51 : 43;
+  const el = redCar.getElement(), under = el.classList.contains('under'), length = model().length - 1;
   el.classList.toggle('under', Math.hypot(a.x - b.x, a.y - b.y) < (length + (under ? 2 : -1)) * (camera?.shown ?? 1));   // folga, para não piscar
 }
 
@@ -315,10 +323,10 @@ function showSettings() {
   $('below').textContent = `${below} km/h`; $('belowLess').disabled = below <= 0; $('belowMore').disabled = below >= 40;
   $('belowExample').textContent = below ? `Numa estrada de 50 anda a ${Math.max(10, 50 - below)}; numa de 90, a ${90 - below}.` : 'Anda sempre ao limite da estrada.';
   if (document.activeElement !== $('home')) $('home').value = settings.home?.name || '';
-  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap; $('alfa').checked = settings.cars === 'alfa';
+  $('mirror').checked = mirrorStops; $('saveMap').checked = settings.saveMap; for (const r of document.getElementsByName('cars')) r.checked = r.value === settings.cars;
   $('mirrorExample').textContent = mirrorStops ? 'O vermelho só para quando tu paras, e volta a andar contigo.' : 'O vermelho nunca para até ao destino, mesmo que tu pares.';
 }
-function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); document.documentElement.dataset.cars = settings.cars; showSettings(); }
+function changeSettings(change) { Object.assign(settings, change); saveSettings(settings); showModel(); showSettings(); }
 $('openSettings').onclick = () => { showSettings(); sayBackup(BACKUP_HINT); $('homeResults').hidden = true; sayHome(HOME_HINT); $('results').hidden = true; $('clearMap').textContent = 'Apagar mapas guardados'; body.dataset.screen = 'settings'; };
 // ---- Cópia de segurança ----
 const BACKUP_HINT = 'Um ficheiro com as viagens, os favoritos, a casa e as opções. Mostra a tua morada e os teus trajetos a quem o abrir.';
@@ -357,7 +365,7 @@ $('restoreFile').onchange = async e => {
 $('belowLess').onclick = () => changeSettings({ below: Math.max(0, settings.below - 5) });
 $('belowMore').onclick = () => changeSettings({ below: Math.min(40, settings.below + 5) });
 $('mirror').onchange = e => changeSettings({ mirrorStops: e.target.checked });
-$('alfa').onchange = e => changeSettings({ cars: e.target.checked ? 'alfa' : 'normal' });
+for (const r of document.getElementsByName('cars')) r.onchange = () => changeSettings({ cars: r.value });   // escolha única: um modelo desliga os outros
 $('saveMap').onchange = e => { changeSettings({ saveMap: e.target.checked }); if (route) saveMap(route.grid); };
 $('clearMap').onclick = () => confirmTap($('clearMap'), 'Apagar mapas guardados', async () => { saving?.abort(); await clearMap(); $('clearMap').textContent = 'Mapas apagados'; });
 $('settingsOk').onclick = () => { if (route) { route = route.withBelow(settings.below); planTimes(); } body.dataset.screen = 'plan'; };
@@ -432,7 +440,7 @@ function showStatus() { const st = status(); if (st !== shownStatus) { shownStat
 let pads = null;
 function measure() {
   const top = $(race ? 'hud' : 'rec').getBoundingClientRect(), low = $('controls').getBoundingClientRect(), side = innerWidth > innerHeight;
-  pads = { top: side ? 40 : top.bottom + 34, bottom: innerHeight - low.top + 34, left: side ? top.right + 34 : 40, right: 40 };
+  pads = { top: side ? 40 : top.bottom + halfCar() + 8, bottom: innerHeight - low.top + halfCar() + 8, left: side ? top.right + 34 : 40, right: 40 };
 }
 // Vista do trajeto inteiro, com os dois carros: liga no botão, desliga com um toque no mapa.
 let wideOn = false, wide = 0, wideBox = null;
@@ -459,7 +467,7 @@ function moveCamera(dt) {
   const h = race && !race.me.off ? race.me.heading : free.heading ?? rec?.heading ?? race.me.heading, v = race ? race.me.v : rec.v;
   camera ??= { h, zoom: 99, size: 4 };
   // Carros maiores precisam de mais margem para caberem inteiros.
-  const near = nearZoom(v, !race), extra = (camera.size - 1) * 26, area = { width: innerWidth - shownPads.left - shownPads.right - extra - 16, height: innerHeight - shownPads.top - shownPads.bottom - extra * 2 - 16 };
+  const near = nearZoom(v, !race), extra = (camera.size - 1) * halfCar(), area = { width: innerWidth - shownPads.left - shownPads.right - extra - 16, height: innerHeight - shownPads.top - shownPads.bottom - extra * 2 - 16 };
   camera.h += (((h - camera.h + 540) % 360) - 180) * (1 - Math.exp(-dt * 3));
   const fitZoom = frameBoth(me, red, camera.h, area, CLOSE).zoom, { zoom, center } = frameBoth(me, red, camera.h, area, near);
   // Aproxima devagar; afasta logo que seja preciso.
