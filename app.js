@@ -1,11 +1,11 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=24';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=24';
-import { RoadTracker } from './roads.js?v=24';
-import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=24';
-import { Rerouter } from './reroute.js?v=24';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=24';
-import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=24';
-import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=24';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=25';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=25';
+import { RoadTracker } from './roads.js?v=25';
+import { frameBoth, carSize, nearZoom, CLOSE, NORMAL, frameAll, boundsOf, between } from './camera.js?v=25';
+import { Rerouter } from './reroute.js?v=25';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=25';
+import { makeBackup, readBackup, mergeTrips, mergePlaces, backupName } from './backup.js?v=25';
+import { listTrips, saveTrip, saveTrips, deleteTrip, listPlaces, savePlaces, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=25';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -43,7 +43,7 @@ const rivalColor = () => model().bike ? '#111417' : '#d8231f';
 function showModel() {
   document.documentElement.dataset.cars = settings.cars; const { files, bike } = model();
   document.documentElement.dataset.kind = bike ? 'bike' : 'car';
-  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=24`; });
+  if (files) [meCar, redCar].forEach((m, i) => { m.getElement().querySelector('img').src = `${files[i]}.webp?v=25`; });
   const mine = meCar.getElement().querySelector(files ? 'img' : 'svg').cloneNode(true); $('myModel').replaceChildren(mine);   // miniatura ao lado das opções
   if (map.getLayer('redRoute')) map.setPaintProperty('redRoute', 'line-color', rivalColor());
 }
@@ -270,7 +270,8 @@ $('fromHere').onclick = () => {
 };
 // ---- Favoritos ----
 const GRIP = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-const PLACES_HINT = 'Carrega 1 segundo num favorito para o apagar.', ORDER_HINT = ' Arrasta pelos três traços para mudar a ordem.';
+const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PLACES_HINT = 'Carrega 1 segundo num favorito para mudar a ordem ou apagar.', EDIT_HINT = 'Arrasta pelos três traços para mudar a ordem. Toca fora da lista para terminar.';
 let newPlace = null;
 const sayPlace = text => { $('placeNote').textContent = text; };
 function showPlaces() {
@@ -279,43 +280,38 @@ function showPlaces() {
   $('noPlaces').hidden = naming || all.length > 0; $('placeList').hidden = !all.length;
   $('placeList').replaceChildren(...all.map(f => {
     const li = document.createElement('li'), go = document.createElement('button'); li.dataset.id = f.id;
-    go.textContent = f.name; go.onclick = () => { newPlace = null; body.dataset.screen = 'plan'; showPlan(); setPlace('to', f); };
-    holdToDelete(go, f); li.append(go);
+    go.textContent = f.name; go.onclick = () => { if (editing()) return; newPlace = null; body.dataset.screen = 'plan'; showPlan(); setPlace('to', f); };
+    holdToEdit(go); li.append(go);
     if (all.length > 1) {
       const grip = document.createElement('button'); grip.className = 'grip'; grip.innerHTML = GRIP; grip.ariaLabel = `Mudar a ordem de ${f.name}: arrasta, ou usa as setas para cima e para baixo`;
       dragToSort(grip, li); li.append(grip);
     }
-    return li;
+    const del = document.createElement('button'), rest = () => { delete del.dataset.armed; del.innerHTML = TRASH; del.ariaLabel = `Apagar ${f.name}`; };
+    del.className = 'remove'; rest();
+    del.onclick = () => {   // o segundo toque confirma
+      if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Apagar?'; del.ariaLabel = `Confirmar: apagar ${f.name}`; setTimeout(rest, 4000); return; }
+      savePlaces(listPlaces().filter(x => x.id !== f.id)); showPlaces(); sayPlace(`«${f.name}» apagado.`);
+    };
+    li.append(del); return li;
   }));
-  hidePlaceMenu();
+  if (!all.length) $('placeList').classList.remove('editing');
 }
-const hintPlaces = () => { const n = listPlaces().length; sayPlace(n ? PLACES_HINT + (n > 1 ? ORDER_HINT : '') : ''); };
-
-// Carregar 1 segundo num favorito abre o menu «Apagar»; um toque fora fecha-o, sem fazer mais nada.
-const HOLD_DELETE = 1000;
-let swallow = false;   // o toque que abriu ou fechou o menu não conta como toque no favorito
-const hidePlaceMenu = () => { $('placeMenu').hidden = true; $('placeList').querySelector('.held')?.classList.remove('held'); };
-function showPlaceMenu(go, f) {
-  hidePlaceMenu(); go.parentElement.classList.add('held'); $('placeDelete').textContent = `Apagar «${f.name}»`;
-  const m = $('placeMenu'), r = go.parentElement.getBoundingClientRect(); m.hidden = false;
-  m.style.left = `${r.left + 12}px`; m.style.top = `${r.top - m.offsetHeight - 4 > 8 ? r.top - m.offsetHeight - 4 : r.bottom + 4}px`;
-  $('placeDelete').onclick = () => { savePlaces(listPlaces().filter(x => x.id !== f.id)); showPlaces(); sayPlace(`«${f.name}» apagado.`); };
-}
-function holdToDelete(go, f) {
+// Carregar 1 segundo num favorito mostra os três traços e o caixote do lixo; um toque fora da lista volta ao normal.
+const HOLD_EDIT = 1000, editing = () => $('placeList').classList.contains('editing');
+const hintPlaces = () => sayPlace(!listPlaces().length ? '' : editing() ? EDIT_HINT : PLACES_HINT);
+function editPlaces(on) { if (on === editing()) return; $('placeList').classList.toggle('editing', on); if (!on) showPlaces(); hintPlaces(); }
+function holdToEdit(go) {
   let timer = 0, at = null; const stop = () => clearTimeout(timer);
-  go.onpointerdown = e => { if (swallow || !e.isPrimary || e.button) return; at = e; stop(); timer = setTimeout(() => { swallow = true; showPlaceMenu(go, f); }, HOLD_DELETE); };
+  go.onpointerdown = e => { if (!e.isPrimary || e.button) return; at = e; stop(); timer = setTimeout(editPlaces, HOLD_EDIT, true); };
   go.onpointermove = e => { if (at && Math.hypot(e.clientX - at.clientX, e.clientY - at.clientY) > 10) stop(); };
   go.onpointerup = go.onpointercancel = go.onpointerleave = stop;
   go.oncontextmenu = e => e.preventDefault();
-  go.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') { showPlaceMenu(go, f); $('placeDelete').focus(); } };
+  go.onkeydown = e => { if (e.key === 'Delete' || e.key === 'Backspace') editPlaces(true); };
 }
-document.addEventListener('pointerdown', e => {
-  swallow = false; if ($('placeMenu').hidden || $('placeMenu').contains(e.target)) return;
-  hidePlaceMenu(); swallow = $('places').contains(e.target);
+document.addEventListener('click', e => {
+  if (!editing() || $('placeList').contains(e.target)) return;
+  editPlaces(false); if ($('map').contains(e.target)) e.stopPropagation();   // no mapa, o primeiro toque só termina a edição
 }, true);
-$('places').addEventListener('click', e => { if (swallow && !$('placeMenu').contains(e.target)) { swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
-$('places').addEventListener('scroll', hidePlaceMenu, { passive: true, capture: true });
-$('placeMenu').onkeydown = e => { if (e.key === 'Escape') hidePlaceMenu(); };
 
 // Arrastar pela pega. São os vizinhos que mudam de sítio na página: mexer no que está debaixo do dedo interrompia o toque.
 function savePlaceOrder() {
@@ -335,7 +331,7 @@ function dragToSort(grip, li) {
     if (v) { const was = list.scrollTop; list.scrollTop += v; if (list.scrollTop === was && (v < 0 ? r.top < s.top : r.bottom > s.bottom)) sheet.scrollTop += v; follow(); } requestAnimationFrame(step);
   };
   grip.onpointerdown = e => {
-    if (swallow || drag || !e.isPrimary || e.button) return; e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    if (drag || !e.isPrimary || e.button) return; e.preventDefault(); grip.setPointerCapture(e.pointerId);
     drag = { y: e.clientY, y0: e.clientY, top: li.offsetTop - list.offsetTop, scroll: scrolled() }; li.classList.add('dragging'); requestAnimationFrame(step);
   };
   grip.onpointermove = e => { if (drag) { drag.y = e.clientY; follow(); } };
@@ -346,7 +342,7 @@ function dragToSort(grip, li) {
   };
 }
 function namePlace(p, name) { newPlace = { p }; sayPlace(''); showPlaces(); $('placeName').value = name; $('placeName').focus(); }
-$('openPlaces').onclick = () => { newPlace = null; $('results').hidden = true; body.dataset.screen = 'places'; showPlaces(); hintPlaces(); };
+$('openPlaces').onclick = () => { newPlace = null; $('results').hidden = true; body.dataset.screen = 'places'; $('placeList').classList.remove('editing'); showPlaces(); hintPlaces(); };
 $('placeTo').onclick = () => { const name = $('to').value.trim(); namePlace(to, name === 'Ponto no mapa' ? '' : name.slice(0, 40)); };
 $('placeHere').onclick = async () => {
   sayPlace('À procura da tua posição…');
