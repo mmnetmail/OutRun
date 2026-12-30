@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OutRun">
-<meta name="version" content="12">
+<meta name="version" content="13">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script>
@@ -15,8 +15,8 @@
   (() => { let t; try { t = JSON.parse(localStorage.getItem('outrun.settings'))?.theme; } catch {}
     document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
 </script>
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=12">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=13">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body data-screen="plan">
 <div id="map"></div>
@@ -61,6 +61,7 @@
     <p class="eta"><strong id="eta"></strong><span id="km"></span></p>
     <p id="redPlan" class="soft"></p>
     <p class="soft map-save" role="status" hidden></p>
+    <p class="soft">Toca no mapa para apagar o trajeto.</p>
     <button id="play" class="primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.500v15l12-7.500z" fill="currentColor"/></svg>Play</button>
     <button id="simulate"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.500v7l5.500-3.500z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Simular em casa</button>
   </div>
@@ -88,7 +89,7 @@
 
   <h2>Aspeto</h2>
   <div class="group">
-    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=12" alt=""><img src="alfa147-red.webp?v=12" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
+    <label class="option"><span>Carros Alfa Romeo 147</span><i class="models" aria-hidden="true"><img src="alfa147-me.webp?v=13" alt=""><img src="alfa147-red.webp?v=13" alt=""></i><input type="checkbox" role="switch" id="alfa"></label>
   </div>
 
   <h2>Mapa</h2>
@@ -136,7 +137,7 @@
   <button id="overwrite" hidden></button>
   <button id="again" class="primary">Nova viagem</button>
 </section>
-<script src="vendor/maplibre-gl.js?v=12"></script>
-<script type="module" src="app.js?v=12"></script>
+<script src="vendor/maplibre-gl.js?v=13"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>

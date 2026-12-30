@@ -1,10 +1,10 @@
-import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=12';
-import { load, download, clearMap, roadsNear } from './tiles.js?v=12';
-import { RoadTracker } from './roads.js?v=12';
-import { frameBoth, carSize, nearZoom, CLOSE } from './camera.js?v=12';
-import { Rerouter } from './reroute.js?v=12';
-import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=12';
-import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=12';
+import { Race, SimDriver, Recorder, Ghost, trackPoints, reverseRows, snapTrack, dist } from './engine.js?v=13';
+import { load, download, clearMap, roadsNear } from './tiles.js?v=13';
+import { RoadTracker } from './roads.js?v=13';
+import { frameBoth, carSize, nearZoom, CLOSE } from './camera.js?v=13';
+import { Rerouter } from './reroute.js?v=13';
+import { search, planRoute, planReturn, planDetour, trackRoad } from './routing.js?v=13';
+import { listTrips, saveTrip, deleteTrip, saveDraft, readDraft, clearDraft, readSettings, saveSettings } from './trips.js?v=13';
 
 const $ = id => document.getElementById(id), body = document.body;
 const root = document.documentElement, isDark = () => root.dataset.theme === 'dark';
@@ -28,7 +28,7 @@ let race = null, rec = null, trip = null, ghost = null, unsaved = null, recShown
 const car = (cls, color, glass) => {
   const el = document.createElement('div'); el.className = 'car ' + cls;
   el.innerHTML = `<svg viewBox="0 0 24 44" aria-hidden="true"><g fill="#111"><rect x="0" y="7" width="4" height="9" rx="1.5"/><rect x="20" y="7" width="4" height="9" rx="1.5"/><rect x="0" y="29" width="4" height="9" rx="1.5"/><rect x="20" y="29" width="4" height="9" rx="1.5"/></g>
-  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=12" alt="" width="26" height="52" draggable="false">`;
+  <path d="M6 1h12q4 1 4 7v29q0 6-4 6H6q-4 0-4-6V8q0-6 4-7z" fill="${color}" stroke="#fff" stroke-width="1"/><path d="M5 15q7-4 14 0l-1.500 5h-11zM6.500 34h11l1.500 4H5z" fill="${glass}"/><path d="M4 3h4v2H4zM16 3h4v2h-4z" fill="#fff3b0"/></svg><img src="alfa147-${cls}.webp?v=13" alt="" width="26" height="52" draggable="false">`;
   return new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map', subpixelPositioning: true });
 };
 const redCar = car('red', '#d8231f', '#3a1412'), meCar = car('me', '#8d979f', '#22282d');
@@ -51,6 +51,8 @@ map.on('style.load', () => {
     if (l['source-layer'] === 'transportation' && l.type === 'line') {
       const color = { highway_minor: '#8e99b3', highway_major_casing: '#2b3245', highway_major_inner: '#c3cad9', highway_major_subtle: '#aab3c6', highway_motorway_casing: '#2b3245', highway_motorway_inner: '#e0b36a', highway_motorway_subtle: '#e0b36a', tunnel_motorway_inner: '#a98a58' }[l.id];
       if (color) { map.setPaintProperty(l.id, 'line-color', color); map.setPaintProperty(l.id, 'line-opacity', 1); }
+    } else if (l.id === 'building') {   // casas mais claras do que o fundo, com contorno, para se verem de noite
+      for (const [k, v] of Object.entries({ 'fill-color': '#6f7c9f', 'fill-outline-color': '#a9b4d0', 'fill-antialias': true, 'fill-opacity': 0.9 })) map.setPaintProperty(l.id, k, v);
     } else if (l.id === 'highway_name_other') { map.setPaintProperty(l.id, 'text-color', '#ffffff'); map.setPaintProperty(l.id, 'text-halo-color', '#2b3245'); }
   }
   for (const [id, color, width, opacity] of [['redRoute', '#d8231f', 6, 0.5], ['route', '#2f7de1', 7, 0.75]]) {
@@ -94,7 +96,11 @@ function pressStart(e) {
 map.on('touchstart', pressStart); map.on('mousedown', pressStart);
 for (const type of ['touchmove', 'mousemove']) map.on(type, e => { if (press && Math.hypot(e.point.x - press.at.x, e.point.y - press.at.y) > 10) release(); });
 for (const type of ['touchend', 'touchcancel', 'mouseup', 'dragstart', 'zoomstart']) map.on(type, release);
-map.on('click', () => { if (!held && body.dataset.screen !== 'race') closeMenu(true); });
+// Um toque no mapa apaga o destino escolhido; se não houver nenhum, fecha o menu aberto.
+map.on('click', () => {
+  if (held || body.dataset.screen === 'race') return;
+  if (body.dataset.screen === 'plan' && to) { clearPlace(); closeMenu(false); notice('Trajeto apagado', 2000); } else closeMenu(true);
+});
 map.getCanvasContainer().addEventListener('contextmenu', e => e.preventDefault());
 
 // Estrada em que vais, lida do mapa com o detalhe máximo, esteja o ecrã afastado ou não.
@@ -168,6 +174,12 @@ function setPlace(which, place) {
   if (which === 'to') { to = place.p; destPin.setLngLat(lngLat(to)).addTo(map); } else from = place.p;
   plan();
 }
+const HINT = $('hint').textContent;
+function clearPlace() {
+  to = null; destPin.remove(); $('to').value = ''; $('to').blur(); $('from').blur(); $('results').hidden = true;
+  saving?.abort(); saving = null; document.querySelectorAll('.map-save').forEach(e => { e.hidden = true; });
+  plan(); $('hint').textContent = HINT; $('hint').hidden = false;
+}
 // ---- Mapa do trajeto guardado no iPhone ----
 let saving = null;
 async function saveMap(points) {
@@ -229,6 +241,7 @@ for (const which of ['from', 'to']) searchBox($(which), $('results'), {
     if (which === 'from') from = null; else to = null;
     planId++; route = null; $('summary').hidden = true; draw('route', null);
     if (which === 'from' && !$(which).value.trim()) { $('results').hidden = true; plan(); return false; }
+    if (which === 'to') { destPin.remove(); if (!$(which).value.trim()) { $('results').hidden = true; $('hint').textContent = HINT; $('hint').hidden = false; return false; } }
   },
 });
 

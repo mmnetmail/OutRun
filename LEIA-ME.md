@@ -36,7 +36,7 @@ Subir o número em `version.json`, na `<meta name="version">` e em todos os `?v=
 
 - Na partida o mapa está muito perto e os carros aparecem 4x maiores. À medida que se separam, mapa e carros encolhem para caberem os dois, nunca abaixo do tamanho normal. A gravar, encolhem com a velocidade.
 - **Casa**: define-se a morada nas opções (ou «Estou em casa: usar a minha posição»). O botão Casa, no destino, traça o caminho para lá a partir de onde estiveres. A morada fica guardada só no iPhone; para a procurar e calcular o caminho, é enviada aos serviços de pesquisa e trajetos.
-- Um toque no mapa fecha o menu; manter o dedo meio segundo marca o destino.
+- Manter o dedo meio segundo no mapa marca o destino. Com um destino escolhido, um toque no mapa apaga-o, com o trajeto; sem destino, o toque fecha o menu.
 - O mapa do trajeto fica guardado no iPhone (opção na roda dentada). De Aveiro a Viseu são cerca de 2 MB.
 - Sol/lua em cima à direita: modo dia ou noite.
 
